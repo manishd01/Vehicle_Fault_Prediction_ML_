@@ -1,0 +1,19 @@
+{
+    "run_id": "LOCAL_20261126T190344273706Z",
+    "mode": "local",
+    "status": "RUNNING",
+    "created_at": "2026-11-26T19:03:44.274151+00:00",
+    "updated_at": "2026-11-26T19:03:44.280142+00:00",
+    "input_path": "M:\\projects\\Resum_project\\MLProject\\Vehicle_Fault_Prediction\\data\\raw\\sample_small_meterpt3.csv",
+    "input_fingerprint": "c3f8685f06431e0258e857b974e7063496401bb417718825b6cf36da61a11a39",
+    "input_container_path": "/app/data/raw/sample_small_meterpt3.csv",
+    "stages": {
+        "1": {
+            "status": "RUNNING",
+            "updated_at": "2026-11-26T19:03:44.280132+00:00",
+            "job": "01_ingest.py"
+        }
+    },
+    "databricks_run_id": null,
+    "error": null
+}
