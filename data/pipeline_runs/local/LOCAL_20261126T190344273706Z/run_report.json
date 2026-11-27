@@ -1,24 +1,109 @@
 {
     "run_id": "LOCAL_20261126T190344273706Z",
     "mode": "local",
-    "status": "RUNNING",
+    "status": "COMPLETED",
     "created_at": "2026-11-26T19:03:44.274151+00:00",
-    "updated_at": "2026-11-26T19:03:44.281837+00:00",
-    "completed_at": null,
+    "updated_at": "2026-11-26T19:12:42.278854+00:00",
+    "completed_at": "2026-11-26T19:12:42.275090+00:00",
     "failed_at": null,
     "input_path": "M:\\projects\\Resum_project\\MLProject\\Vehicle_Fault_Prediction\\data\\raw\\sample_small_meterpt3.csv",
     "input_fingerprint": "c3f8685f06431e0258e857b974e7063496401bb417718825b6cf36da61a11a39",
     "stage_summary": {
-        "completed": 0,
+        "completed": 18,
         "failed": 0,
-        "running": 1,
+        "running": 0,
         "pending": 0
     },
     "stages": {
         "1": {
-            "status": "RUNNING",
-            "updated_at": "2026-11-26T19:03:44.280132+00:00",
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:04:38.145794+00:00",
             "job": "01_ingest.py"
+        },
+        "2": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:05:10.028835+00:00",
+            "job": "02_inspect_parquet.py"
+        },
+        "3": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:05:41.603003+00:00",
+            "job": "03_validate_data.py"
+        },
+        "4": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:06:39.664214+00:00",
+            "job": "04_data_quality.py"
+        },
+        "5": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:07:22.539515+00:00",
+            "job": "05_time_series_analysis.py"
+        },
+        "6": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:07:59.977849+00:00",
+            "job": "06_time_series_preparation.py"
+        },
+        "7": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:08:24.511901+00:00",
+            "job": "07_target_creation.py"
+        },
+        "8": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:08:59.886636+00:00",
+            "job": "08_feature_engineering.py"
+        },
+        "9": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:10:27.003741+00:00",
+            "job": "09_feature_analysis.py"
+        },
+        "10": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:11:06.649482+00:00",
+            "job": "10_train_val_test_split.py"
+        },
+        "11": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:11:14.655606+00:00",
+            "script": "src/models/baseline_11.py"
+        },
+        "12": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:11:23.947499+00:00",
+            "script": "src/models/random_forest_12.py"
+        },
+        "13": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:11:37.483149+00:00",
+            "script": "src/models/deep_learning_13.py"
+        },
+        "14": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:11:47.733119+00:00",
+            "script": "src/evaluation/evaluate_14.py"
+        },
+        "15": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:11:59.078928+00:00",
+            "script": "src/models/tuning_15.py"
+        },
+        "16": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:12:26.813948+00:00",
+            "script": "src/experiments/mlflow_tracking_16.py"
+        },
+        "17": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:12:33.879582+00:00",
+            "script": "src/export/export_onnx_17.py"
+        },
+        "18": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-26T19:12:42.265606+00:00",
+            "script": "src/benchmarking/benchmark_onnx_18.py"
         }
     },
     "error": null

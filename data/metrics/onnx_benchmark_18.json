@@ -8,11 +8,11 @@
   "warmup_runs": 3,
   "benchmark_runs": 20,
   "onnx_cpu": {
-    "average_batch_latency_ms": 0.043623550664051436,
-    "p95_batch_latency_ms": 0.04955380100000184,
-    "average_latency_per_row_ms": 0.0012117652962236511,
-    "full_dataset_inference_seconds": 8.487800369039178e-05,
-    "throughput_rows_per_second": 424138.1563510454
+    "average_batch_latency_ms": 0.08858800028974656,
+    "p95_batch_latency_ms": 0.0985951988695888,
+    "average_latency_per_row_ms": 0.0024607777858262933,
+    "full_dataset_inference_seconds": 0.00012365200382191688,
+    "throughput_rows_per_second": 291139.6409867086
   },
   "model_size": {
     "bytes": 16147,
