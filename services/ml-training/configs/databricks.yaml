@@ -1,0 +1,26 @@
+environment: databricks
+
+data:
+  source: delta
+
+  catalog: vehicle_fault_catalog
+  schema: vehicle_fault_prediction
+
+  tables:
+    train: vehicle_fault_catalog.vehicle_fault_prediction.gold_train
+    validation: vehicle_fault_catalog.vehicle_fault_prediction.gold_validation
+    test: vehicle_fault_catalog.vehicle_fault_prediction.gold_test
+
+artifacts:
+  root: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts
+  models: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/models
+  metrics: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/metrics
+  onnx: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/models/onnx
+  pipeline_runs: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/pipeline_runs
+
+mlflow:
+  tracking_uri: databricks
+  experiment_name: /Shared/vehicle-fault-prediction
+
+target:
+  column: fault_label

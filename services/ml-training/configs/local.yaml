@@ -1,0 +1,19 @@
+environment: local
+
+data:
+  source: parquet
+  root: /app/data
+
+artifacts:
+  root: /app/data
+  models: /app/data/models
+  metrics: /app/data/metrics
+  onnx: /app/data/models/onnx
+  pipeline_runs: /app/data/pipeline_runs
+
+mlflow:
+  tracking_uri: http://mlflow:5000
+  experiment_name: vehicle-fault-prediction
+
+target:
+  column: fault_label
