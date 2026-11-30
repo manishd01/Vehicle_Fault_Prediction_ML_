@@ -1067,24 +1067,18 @@ def run_databricks_job(
 
         time.sleep(20)
 
-    # --------------------------------------------------------
-    # 2. Validate and export ML datasets
-    # --------------------------------------------------------
+        # --------------------------------------------------------
+        # 2. Validate and export ML datasets
+        # --------------------------------------------------------
 
-    export_dir_value = os.environ.get(
-        "DATABRICKS_EXPORT_DIR",
-        "",
-    ).strip()
+        export_dir_value = os.environ.get(
+            "DATABRICKS_EXPORT_DIR",
+            "",
+        ).strip()
 
-    if not export_dir_value:
-        raise RuntimeError(
-            "Databricks notebooks completed, but "
-            "DATABRICKS_EXPORT_DIR is not configured. "
-            "Set it to a directory containing "
-            "train/, validation/ and test/ Parquet datasets."
-        )
-
-    export_dir = Path(export_dir_value).expanduser().resolve()
+    export_dir = (
+        Path(export_dir_value).expanduser().resolve() if export_dir_value else None
+    )
 
     export_databricks_datasets(
         pipeline,

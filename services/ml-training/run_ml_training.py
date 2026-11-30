@@ -386,9 +386,9 @@ def main() -> int:
 
     try:
 
-        # ----------------------------------------------------
-        # LOAD RUNTIME CONFIGURATION
-        # ----------------------------------------------------
+        # ------------------------------------------------------------
+        # RUNTIME CONFIGURATION
+        # ------------------------------------------------------------
 
         CONFIG = get_runtime_config()
 
@@ -396,10 +396,19 @@ def main() -> int:
 
         run_id = os.getenv(
             "PIPELINE_RUN_ID",
-            datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
+            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         )
 
-        LOG_PATH = CONFIG["pipeline_runs_dir"] / f"ml_training_{run_id}.jsonl"
+        # ------------------------------------------------------------
+        # PER-RUN ML TRAINING LOG
+        # ------------------------------------------------------------
+
+        LOG_PATH = CONFIG["pipeline_runs_dir"] / "ml_training.jsonl"
+
+        LOG_PATH.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
         selected_stages = sorted(set(args.stage)) if args.stage else list(STAGES.keys())
 
