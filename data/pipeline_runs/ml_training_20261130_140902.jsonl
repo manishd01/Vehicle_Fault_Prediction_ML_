@@ -1,0 +1,5 @@
+{"timestamp": "2026-11-30T14:09:02.580393+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [16]}
+{"timestamp": "2026-11-30T14:09:02.590575+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {}}
+{"timestamp": "2026-11-30T14:09:02.596807+00:00", "level": "INFO", "message": "Starting ML stage 16: MLflow Tracking", "stage": 16}
+{"timestamp": "2026-11-30T14:09:18.662823+00:00", "level": "INFO", "message": "Completed ML stage 16: MLflow Tracking", "stage": 16}
+{"timestamp": "2026-11-30T14:09:18.675029+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [16]}

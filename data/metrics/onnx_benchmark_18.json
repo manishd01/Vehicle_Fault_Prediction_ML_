@@ -1,18 +1,18 @@
 {
   "step": 18,
   "model": "random_forest.onnx",
-  "test_data": "/app/data/processed/test",
+  "test_data": "externally_supplied_dataframe",
   "rows_benchmarked": 36,
   "feature_count": 62,
   "batch_size": 36,
   "warmup_runs": 3,
   "benchmark_runs": 20,
   "onnx_cpu": {
-    "average_batch_latency_ms": 0.08858800028974656,
-    "p95_batch_latency_ms": 0.0985951988695888,
-    "average_latency_per_row_ms": 0.0024607777858262933,
-    "full_dataset_inference_seconds": 0.00012365200382191688,
-    "throughput_rows_per_second": 291139.6409867086
+    "average_batch_latency_ms": 0.08001829701242968,
+    "p95_batch_latency_ms": 0.09754474594956264,
+    "average_latency_per_row_ms": 0.0022227304725674912,
+    "full_dataset_inference_seconds": 0.00013224399299360812,
+    "throughput_rows_per_second": 272224.08507991757
   },
   "model_size": {
     "bytes": 16147,

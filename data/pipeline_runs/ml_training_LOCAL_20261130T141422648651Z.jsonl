@@ -1,0 +1,40 @@
+{"timestamp": "2026-11-30T14:23:00.016718+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [11]}
+{"timestamp": "2026-11-30T14:23:04.730202+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"train": [164, 65], "validation": [35, 65]}}
+{"timestamp": "2026-11-30T14:23:04.739986+00:00", "level": "INFO", "message": "Starting ML stage 11: Baseline Logistic Regression", "stage": 11}
+{"timestamp": "2026-11-30T14:23:05.107375+00:00", "level": "INFO", "message": "Completed ML stage 11: Baseline Logistic Regression", "stage": 11}
+{"timestamp": "2026-11-30T14:23:05.118871+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [11]}
+{"timestamp": "2026-11-30T14:23:25.146700+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [12]}
+{"timestamp": "2026-11-30T14:23:26.681405+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"train": [164, 65], "validation": [35, 65]}}
+{"timestamp": "2026-11-30T14:23:26.687822+00:00", "level": "INFO", "message": "Starting ML stage 12: Random Forest", "stage": 12}
+{"timestamp": "2026-11-30T14:23:27.887814+00:00", "level": "INFO", "message": "Completed ML stage 12: Random Forest", "stage": 12}
+{"timestamp": "2026-11-30T14:23:27.894440+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [12]}
+{"timestamp": "2026-11-30T14:23:38.906284+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [13]}
+{"timestamp": "2026-11-30T14:23:40.423127+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"train": [164, 65], "validation": [35, 65]}}
+{"timestamp": "2026-11-30T14:23:40.429200+00:00", "level": "INFO", "message": "Starting ML stage 13: Deep Learning", "stage": 13}
+{"timestamp": "2026-11-30T14:23:43.548644+00:00", "level": "INFO", "message": "Completed ML stage 13: Deep Learning", "stage": 13}
+{"timestamp": "2026-11-30T14:23:43.552249+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [13]}
+{"timestamp": "2026-11-30T14:23:53.561561+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [14]}
+{"timestamp": "2026-11-30T14:23:54.034413+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"validation": [35, 65]}}
+{"timestamp": "2026-11-30T14:23:54.039547+00:00", "level": "INFO", "message": "Starting ML stage 14: Model Evaluation", "stage": 14}
+{"timestamp": "2026-11-30T14:23:54.318203+00:00", "level": "INFO", "message": "Completed ML stage 14: Model Evaluation", "stage": 14}
+{"timestamp": "2026-11-30T14:23:54.322674+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [14]}
+{"timestamp": "2026-11-30T14:24:03.583045+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [15]}
+{"timestamp": "2026-11-30T14:24:06.100582+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"train": [164, 65], "validation": [35, 65]}}
+{"timestamp": "2026-11-30T14:24:06.108579+00:00", "level": "INFO", "message": "Starting ML stage 15: Hyperparameter Tuning", "stage": 15}
+{"timestamp": "2026-11-30T14:24:07.481887+00:00", "level": "INFO", "message": "Completed ML stage 15: Hyperparameter Tuning", "stage": 15}
+{"timestamp": "2026-11-30T14:24:07.485683+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [15]}
+{"timestamp": "2026-11-30T14:24:17.691532+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [16]}
+{"timestamp": "2026-11-30T14:24:17.695845+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {}}
+{"timestamp": "2026-11-30T14:24:17.699448+00:00", "level": "INFO", "message": "Starting ML stage 16: MLflow Tracking", "stage": 16}
+{"timestamp": "2026-11-30T14:24:29.113802+00:00", "level": "INFO", "message": "Completed ML stage 16: MLflow Tracking", "stage": 16}
+{"timestamp": "2026-11-30T14:24:29.118528+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [16]}
+{"timestamp": "2026-11-30T14:24:38.988524+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [17]}
+{"timestamp": "2026-11-30T14:24:38.993488+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {}}
+{"timestamp": "2026-11-30T14:24:38.999104+00:00", "level": "INFO", "message": "Starting ML stage 17: ONNX Export", "stage": 17}
+{"timestamp": "2026-11-30T14:24:39.202527+00:00", "level": "INFO", "message": "Completed ML stage 17: ONNX Export", "stage": 17}
+{"timestamp": "2026-11-30T14:24:39.209171+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [17]}
+{"timestamp": "2026-11-30T14:24:49.201480+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [18]}
+{"timestamp": "2026-11-30T14:24:50.257445+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"test": [36, 65]}}
+{"timestamp": "2026-11-30T14:24:50.262483+00:00", "level": "INFO", "message": "Starting ML stage 18: ONNX Benchmarking", "stage": 18}
+{"timestamp": "2026-11-30T14:24:50.629540+00:00", "level": "INFO", "message": "Completed ML stage 18: ONNX Benchmarking", "stage": 18}
+{"timestamp": "2026-11-30T14:24:50.634570+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [18]}

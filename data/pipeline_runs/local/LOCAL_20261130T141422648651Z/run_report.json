@@ -1,0 +1,110 @@
+{
+    "run_id": "LOCAL_20261130T141422648651Z",
+    "mode": "local",
+    "status": "COMPLETED",
+    "created_at": "2026-11-30T14:14:22.649895+00:00",
+    "updated_at": "2026-11-30T14:24:52.072309+00:00",
+    "completed_at": "2026-11-30T14:24:52.046734+00:00",
+    "failed_at": null,
+    "input_path": "M:\\projects\\Resum_project\\MLProject\\Vehicle_Fault_Prediction\\data\\raw\\sample_small_meterpt3.csv",
+    "input_fingerprint": "c3f8685f06431e0258e857b974e7063496401bb417718825b6cf36da61a11a39",
+    "stage_summary": {
+        "completed": 18,
+        "failed": 0,
+        "running": 0,
+        "pending": 0
+    },
+    "stages": {
+        "1": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:15:57.677285+00:00",
+            "job": "01_ingest.py"
+        },
+        "2": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:16:41.787136+00:00",
+            "job": "02_inspect_parquet.py"
+        },
+        "3": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:17:14.681203+00:00",
+            "job": "03_validate_data.py"
+        },
+        "4": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:18:01.953306+00:00",
+            "job": "04_data_quality.py"
+        },
+        "5": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:18:41.967605+00:00",
+            "job": "05_time_series_analysis.py"
+        },
+        "6": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:19:20.733191+00:00",
+            "job": "06_time_series_preparation.py"
+        },
+        "7": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:19:44.934990+00:00",
+            "job": "07_target_creation.py"
+        },
+        "8": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:20:11.688602+00:00",
+            "job": "08_feature_engineering.py"
+        },
+        "9": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:21:51.350756+00:00",
+            "job": "09_feature_analysis.py"
+        },
+        "10": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:22:44.134498+00:00",
+            "job": "10_train_val_test_split.py"
+        },
+        "11": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:23:11.663357+00:00",
+            "script": "src/models/baseline_11.py"
+        },
+        "12": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:23:29.723285+00:00",
+            "script": "src/models/random_forest_12.py"
+        },
+        "13": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:23:45.410599+00:00",
+            "script": "src/models/deep_learning_13.py"
+        },
+        "14": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:23:55.723208+00:00",
+            "script": "src/evaluation/evaluate_14.py"
+        },
+        "15": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:24:09.056508+00:00",
+            "script": "src/models/tuning_15.py"
+        },
+        "16": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:24:30.520721+00:00",
+            "script": "src/experiments/mlflow_tracking_16.py"
+        },
+        "17": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:24:40.624488+00:00",
+            "script": "src/export/export_onnx_17.py"
+        },
+        "18": {
+            "status": "COMPLETED",
+            "updated_at": "2026-11-30T14:24:52.003918+00:00",
+            "script": "src/benchmarking/benchmark_onnx_18.py"
+        }
+    },
+    "error": null
+}

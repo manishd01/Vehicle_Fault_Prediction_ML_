@@ -272,8 +272,14 @@ def execute_stage(
 
     elif stage_number == 13:
 
+        deep_learning_config = {
+            **stage_config,
+            "model_path": CONFIG["model_dir"] / "deep_learning.pt",
+            "metrics_path": CONFIG["metrics_dir"] / "deep_learning.json",
+        }
+
         train_deep_learning(
-            config=stage_config,
+            config=deep_learning_config,
             train_df=train_df,
             validation_df=validation_df,
         )
