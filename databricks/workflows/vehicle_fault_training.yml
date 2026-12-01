@@ -1,0 +1,142 @@
+resources:
+  jobs:
+    vehicle_fault_pipeline:
+      name: vehicle-fault-prediction-${bundle.target}
+
+      max_concurrent_runs: 1
+
+      parameters:
+        - name: pipeline_run_id
+          default: "manual_run"
+        - name: catalog
+          default: "vehicle_fault_catalog"
+        - name: schema
+          default: "vehicle_fault_prediction"
+        - name: volume
+          default: "vehicle_fault_data"
+
+      tasks:
+        # ==================================================
+        # STAGE 01: BRONZE INGESTION
+        # ==================================================
+
+        - task_key: bronze_ingestion
+
+          notebook_task:
+            notebook_path: ../notebooks/01_bronze_ingestion.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+          job_cluster_key: vehicle_fault_cluster
+
+        # ==================================================
+        # STAGE 02: SILVER QUALITY
+        # ==================================================
+
+        - task_key: silver_quality
+
+          depends_on:
+            - task_key: bronze_ingestion
+
+          notebook_task:
+            notebook_path: ../notebooks/02_silver_quality.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+          job_cluster_key: vehicle_fault_cluster
+
+        # ==================================================
+        # STAGE 03: SILVER TIMESERIES
+        # ==================================================
+
+        - task_key: silver_timeseries
+
+          depends_on:
+            - task_key: silver_quality
+
+          notebook_task:
+            notebook_path: ../notebooks/03_silver_timeseries.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+          job_cluster_key: vehicle_fault_cluster
+
+        # ==================================================
+        # STAGE 04: GOLD LABELS
+        # ==================================================
+
+        - task_key: gold_labels
+
+          depends_on:
+            - task_key: silver_timeseries
+
+          notebook_task:
+            notebook_path: ../notebooks/04_gold_labels.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+          job_cluster_key: vehicle_fault_cluster
+
+        # ==================================================
+        # STAGE 05: GOLD FEATURES
+        # ==================================================
+
+        - task_key: gold_features
+
+          depends_on:
+            - task_key: gold_labels
+
+          notebook_task:
+            notebook_path: ../notebooks/05_gold_features.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+          job_cluster_key: vehicle_fault_cluster
+
+        # ==================================================
+        # STAGE 06: GOLD DATASET / DATA SPLIT
+        # ==================================================
+
+        - task_key: gold_dataset
+
+          depends_on:
+            - task_key: gold_features
+
+          notebook_task:
+            notebook_path: ../notebooks/06_gold_dataset.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+          job_cluster_key: vehicle_fault_cluster
+
+      # ====================================================
+      # SHARED JOB CLUSTER
+      # ====================================================
+
+      job_clusters:
+        - job_cluster_key: vehicle_fault_cluster
+
+          new_cluster:
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: "m5d.large"
+            num_workers: 1
+
+            data_security_mode: SINGLE_USER

@@ -5,11 +5,19 @@ resources:
 
       max_concurrent_runs: 1
 
+      # One Run ID shared by all six notebook tasks.
+      # The master pipeline will override this default at runtime.
+      parameters:
+        - name: pipeline_run_id
+          default: "UNSET_RUN_ID"
+
       tasks:
         # STAGE 01: Bronze ingestion
         - task_key: bronze_ingestion
           notebook_task:
             notebook_path: ../databricks/notebooks/01_bronze_ingestion.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
 
         # STAGE 02: Silver quality
         - task_key: silver_quality
@@ -17,6 +25,8 @@ resources:
             - task_key: bronze_ingestion
           notebook_task:
             notebook_path: ../databricks/notebooks/02_silver_quality.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
 
         # STAGE 03: Silver time series
         - task_key: silver_timeseries
@@ -24,6 +34,8 @@ resources:
             - task_key: silver_quality
           notebook_task:
             notebook_path: ../databricks/notebooks/03_silver_timeseries.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
 
         # STAGE 04: Gold labels
         - task_key: gold_labels
@@ -31,6 +43,8 @@ resources:
             - task_key: silver_timeseries
           notebook_task:
             notebook_path: ../databricks/notebooks/04_gold_labels.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
 
         # STAGE 05: Gold features
         - task_key: gold_features
@@ -38,6 +52,8 @@ resources:
             - task_key: gold_labels
           notebook_task:
             notebook_path: ../databricks/notebooks/05_gold_features.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
 
         # STAGE 06: Gold dataset
         - task_key: gold_dataset
@@ -45,3 +61,5 @@ resources:
             - task_key: gold_features
           notebook_task:
             notebook_path: ../databricks/notebooks/06_gold_dataset.py
+            base_parameters:
+              pipeline_run_id: "{{job.parameters.pipeline_run_id}}"

@@ -76,20 +76,20 @@ def log(message: str, level: str = "INFO", **details) -> None:
 
 def load_databricks_split(split_name: str) -> pd.DataFrame:
     """
-    Load a Gold Delta table from Databricks.
+    Databricks: Load the run-specific Delta dataset directly.
 
-    Spark data is converted to Pandas only after checking
-    the row count to protect driver memory.
+    No Parquet export or intermediate conversion is performed.
+    Spark converts to Pandas only after the row-count safety check.
     """
 
     from pyspark.sql import SparkSession
 
-    tables = CONFIG["tables"]
+    split_paths = CONFIG.get("split_paths", {})
 
-    if split_name not in tables:
-        raise ValueError(f"Databricks table configuration missing for: {split_name}")
+    if split_name not in split_paths:
+        raise ValueError(f"Databricks Delta path missing for split: {split_name}")
 
-    table_name = tables[split_name]
+    delta_path = split_paths[split_name]
 
     spark = SparkSession.getActiveSession()
 
@@ -97,26 +97,28 @@ def load_databricks_split(split_name: str) -> pd.DataFrame:
         spark = SparkSession.builder.getOrCreate()
 
     log(
-        f"Reading Databricks Delta table: {table_name}",
+        f"Reading Databricks Delta dataset: {delta_path}",
         split=split_name,
+        pipeline_run_id=CONFIG.get("pipeline_run_id"),
     )
 
-    spark_df = spark.table(table_name)
+    # Read the Delta dataset produced by Stage 06.
+    spark_df = spark.read.format("delta").load(str(delta_path))
 
     row_count = spark_df.count()
 
     max_rows = int(os.getenv("ML_MAX_PANDAS_ROWS", "300000"))
 
+    if row_count == 0:
+        raise ValueError(f"Databricks Delta dataset is empty: {delta_path}")
+
     if row_count > max_rows:
         raise MemoryError(
             f"{split_name} contains {row_count:,} rows. "
-            f"Configured Pandas safety limit is {max_rows:,}. "
+            f"Pandas safety limit is {max_rows:,}. "
             "Increase ML_MAX_PANDAS_ROWS only after checking "
-            "available driver memory, or use a controlled sample."
+            "available Databricks driver memory."
         )
-
-    if row_count == 0:
-        raise ValueError(f"Databricks table is empty: {table_name}")
 
     dataframe = spark_df.toPandas()
 
@@ -124,11 +126,12 @@ def load_databricks_split(split_name: str) -> pd.DataFrame:
 
     if target_column not in dataframe.columns:
         raise ValueError(
-            f"Target column '{target_column}' missing " f"from table {table_name}"
+            f"Target column '{target_column}' missing "
+            f"from Delta dataset: {delta_path}"
         )
 
     log(
-        f"Loaded Databricks {split_name} dataset.",
+        f"Loaded Databricks {split_name} dataset successfully.",
         rows=len(dataframe),
         columns=len(dataframe.columns),
     )
@@ -199,6 +202,12 @@ def load_required_datasets(
 
 def get_stage_config() -> dict[str, Any]:
 
+    model_roots = [CONFIG["model_dir"]]
+
+    # Preserve the existing Docker model fallback for local execution.
+    if CONFIG["environment"] == "local":
+        model_roots.append(Path("/app/models"))
+
     return {
         "data_root": CONFIG["data_root"],
         "model_dir": CONFIG["model_dir"],
@@ -213,10 +222,10 @@ def get_stage_config() -> dict[str, Any]:
         "target_column": CONFIG["target_column"],
         "metadata_path": (CONFIG["onnx_dir"] / "random_forest_metadata.json"),
         "report_path": (CONFIG["metrics_dir"] / "onnx_benchmark_18.json"),
-        "model_roots": [
-            CONFIG["model_dir"],
-            Path("/app/models"),
-        ],
+        "model_roots": model_roots,
+        # Run-specific information
+        "pipeline_run_id": CONFIG.get("pipeline_run_id"),
+        "run_dir": CONFIG.get("run_dir"),
     }
 
 
@@ -370,6 +379,12 @@ def parse_args() -> argparse.Namespace:
         help="Skip the preliminary dataset target-column check.",
     )
 
+    parser.add_argument(
+        "--pipeline-run-id",
+        type=str,
+        default=None,
+        help="Pipeline run ID supplied by the Databricks workflow.",
+    )
     return parser.parse_args()
 
 
@@ -390,11 +405,45 @@ def main() -> int:
         # RUNTIME CONFIGURATION
         # ------------------------------------------------------------
 
+        # CONFIG = get_runtime_config()
+
+        # ------------------------------------------------------------
+        # PIPELINE RUN ID
+        # ------------------------------------------------------------
+
+        if args.pipeline_run_id:
+            os.environ["PIPELINE_RUN_ID"] = args.pipeline_run_id
+
+        # ------------------------------------------------------------
+        # RUNTIME CONFIGURATION
+        # ------------------------------------------------------------
+
         CONFIG = get_runtime_config()
+
+        # Databricks must use the same run ID as Stages 01–06.
+        if CONFIG["environment"] == "databricks":
+
+            expected_run_id = os.getenv("PIPELINE_RUN_ID")
+
+            if not expected_run_id:
+                raise ValueError("PIPELINE_RUN_ID is required in Databricks mode.")
+
+            if CONFIG["pipeline_run_id"] != expected_run_id:
+                raise ValueError(
+                    "Pipeline run ID mismatch between runtime configuration "
+                    "and environment."
+                )
+
+            if CONFIG["data_source"] != "delta":
+                raise ValueError(
+                    "Databricks ML execution requires direct Delta loading."
+                )
 
         ensure_artifact_directories(CONFIG)
 
-        run_id = os.getenv(
+        # ensure_artifact_directories(CONFIG)
+
+        run_id = CONFIG.get("pipeline_run_id") or os.getenv(
             "PIPELINE_RUN_ID",
             datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         )

@@ -1,14 +1,41 @@
 # Databricks notebook source
 
 from pyspark.sql import functions as F
+import re
 
 # ============================================================
-# 1. TABLE CONFIGURATION
+# 1. PIPELINE CONFIGURATION
 # ============================================================
 
-INPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.silver_timeseries"
+dbutils.widgets.text("pipeline_run_id", "")
+dbutils.widgets.text("catalog", "vehicle_fault_catalog")
+dbutils.widgets.text("schema", "vehicle_fault_prediction")
+dbutils.widgets.text("volume", "vehicle_fault_volume")
 
-OUTPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.gold_labeled_sensor"
+PIPELINE_RUN_ID = dbutils.widgets.get("pipeline_run_id").strip()
+CATALOG = dbutils.widgets.get("catalog").strip()
+SCHEMA = dbutils.widgets.get("schema").strip()
+VOLUME = dbutils.widgets.get("volume").strip()
+
+if not re.fullmatch(r"[A-Za-z0-9_-]+", PIPELINE_RUN_ID):
+    raise ValueError("Invalid or missing pipeline_run_id.")
+
+for name, value in {
+    "catalog": CATALOG,
+    "schema": SCHEMA,
+    "volume": VOLUME,
+}.items():
+    if not re.fullmatch(r"[A-Za-z0-9_]+", value):
+        raise ValueError(f"Invalid {name}: {value}")
+
+RUN_ROOT = f"/Volumes/{CATALOG}/{SCHEMA}/{VOLUME}" f"/pipeline_runs/{PIPELINE_RUN_ID}"
+
+INPUT_PATH = f"{RUN_ROOT}/data/silver_timeseries"
+OUTPUT_PATH = f"{RUN_ROOT}/data/gold_labeled"
+
+print("Pipeline run ID:", PIPELINE_RUN_ID)
+print("Input:", INPUT_PATH)
+print("Output:", OUTPUT_PATH)
 
 
 # ============================================================
@@ -29,10 +56,27 @@ failure_windows = [
 
 print("\n========== READING TIME-SERIES DATA ==========")
 
-df = spark.table(INPUT_TABLE)
+df = spark.read.format("delta").load(INPUT_PATH)
 
-print("Input table:", INPUT_TABLE)
-print("Rows:", df.count())
+total_input_rows = df.count()
+
+print("Input rows:", total_input_rows)
+
+if total_input_rows == 0:
+    raise ValueError("Time-series input is empty.")
+
+if "_run_id" not in df.columns:
+    raise ValueError("Missing _run_id in time-series input.")
+
+if "timestamp" not in df.columns:
+    raise ValueError("Required timestamp column is missing.")
+
+invalid_run_rows = df.filter(
+    F.col("_run_id").isNull() | (F.col("_run_id") != PIPELINE_RUN_ID)
+).count()
+
+if invalid_run_rows > 0:
+    raise ValueError("Input contains records belonging to another pipeline run.")
 
 
 # ============================================================
@@ -40,9 +84,6 @@ print("Rows:", df.count())
 # ============================================================
 
 print("\n========== TIMESTAMP VALIDATION ==========")
-
-if "timestamp" not in df.columns:
-    raise ValueError("Required timestamp column is missing.")
 
 null_timestamps = df.filter(F.col("timestamp").isNull()).count()
 
@@ -117,11 +158,17 @@ df.groupBy("failure_id").count().orderBy("failure_id").show()
 
 print("\n========== FAILURE PERIOD SUMMARY ==========")
 
-df.filter(F.col("fault_label") == 1).groupBy("failure_id").agg(
-    F.count("*").alias("fault_rows"),
-    F.min("timestamp").alias("failure_start"),
-    F.max("timestamp").alias("failure_end"),
-).orderBy("failure_id").show(truncate=False)
+(
+    df.filter(F.col("fault_label") == 1)
+    .groupBy("failure_id")
+    .agg(
+        F.count("*").alias("fault_rows"),
+        F.min("timestamp").alias("failure_start"),
+        F.max("timestamp").alias("failure_end"),
+    )
+    .orderBy("failure_id")
+    .show(truncate=False)
+)
 
 
 # ============================================================
@@ -134,7 +181,7 @@ target_stats = df.agg(
     F.count("*").alias("total_rows"), F.sum("fault_label").alias("fault_rows")
 ).first()
 
-total_rows = target_stats["total_rows"]
+total_rows = int(target_stats["total_rows"])
 fault_rows = int(target_stats["fault_rows"] or 0)
 
 fault_percentage = fault_rows / total_rows * 100 if total_rows > 0 else 0
@@ -145,26 +192,51 @@ print(f"Fault percentage: {fault_percentage:.4f}%")
 
 
 # ============================================================
-# 11. SAVE GOLD LABELED TABLE
+# 11. SAVE RUN-SPECIFIC GOLD LABELED DATA
 # ============================================================
 
-print("\n========== SAVING GOLD LABELED TABLE ==========")
+print("\n========== SAVING GOLD LABELED DATA ==========")
 
 (
     df.write.format("delta")
     .mode("overwrite")
     .option("overwriteSchema", "true")
-    .saveAsTable(OUTPUT_TABLE)
+    .save(OUTPUT_PATH)
 )
+
+print("Saved to:", OUTPUT_PATH)
 
 
 # ============================================================
 # 12. VERIFY OUTPUT
 # ============================================================
 
-saved_df = spark.table(OUTPUT_TABLE)
+print("\n========== VERIFYING OUTPUT ==========")
 
-print("Output table:", OUTPUT_TABLE)
-print("Saved rows:", saved_df.count())
+saved_df = spark.read.format("delta").load(OUTPUT_PATH)
 
-print("\n========== GOLD LABEL CREATION COMPLETE ==========")
+saved_rows = saved_df.count()
+
+print("Input rows:", total_input_rows)
+print("Saved rows:", saved_rows)
+
+if saved_rows != total_input_rows:
+    raise ValueError(
+        f"Row count mismatch: input={total_input_rows}, output={saved_rows}"
+    )
+
+invalid_saved_run_rows = saved_df.filter(
+    F.col("_run_id").isNull() | (F.col("_run_id") != PIPELINE_RUN_ID)
+).count()
+
+if invalid_saved_run_rows > 0:
+    raise ValueError("Output contains records belonging to another pipeline run.")
+
+if not {"fault_label", "failure_id"}.issubset(set(saved_df.columns)):
+    raise ValueError("Required target columns are missing from output.")
+
+saved_df.groupBy("fault_label").count().show()
+
+print("\n========== STAGE 04 COMPLETED SUCCESSFULLY ==========")
+print("Pipeline run ID:", PIPELINE_RUN_ID)
+print("Output:", OUTPUT_PATH)

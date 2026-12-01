@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -32,58 +33,106 @@ def load_runtime_config() -> dict[str, Any]:
     mlflow_config = config.get("mlflow", {})
     target_config = config.get("target", {})
 
-    # --------------------------------------------------------
-    # BASE CONFIGURATION
-    # --------------------------------------------------------
+    # ========================================================
+    # LOCAL CONFIGURATION
+    # ========================================================
 
     artifact_root = Path(artifact_config["root"]).expanduser()
 
     model_dir = Path(artifact_config["models"]).expanduser()
-
     metrics_dir = Path(artifact_config["metrics"]).expanduser()
-
     onnx_dir = Path(artifact_config["onnx"]).expanduser()
-
     pipeline_runs_dir = Path(artifact_config["pipeline_runs"]).expanduser()
 
     data_root_value = data_config.get("root")
 
     data_root = Path(data_root_value).expanduser() if data_root_value else None
 
-    # --------------------------------------------------------
-    # NEW: PER-RUN ARTIFACT ISOLATION
-    # --------------------------------------------------------
+    run_dir = None
+    split_paths = {}
 
-    run_dir_value = os.getenv("PIPELINE_RUN_DIR")
+    # ========================================================
+    # DATABRICKS CONFIGURATION
+    # ========================================================
 
-    run_dir = Path(run_dir_value).expanduser() if run_dir_value else None
+    if environment == "databricks":
 
-    if run_dir is not None:
+        pipeline_run_id = os.getenv("PIPELINE_RUN_ID", "").strip()
+
+        if not pipeline_run_id:
+            raise ValueError("PIPELINE_RUN_ID is required for Databricks ML training.")
+
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", pipeline_run_id):
+            raise ValueError(f"Invalid PIPELINE_RUN_ID: {pipeline_run_id}")
+
+        # Root directory containing individual pipeline runs.
+        runs_root = Path(artifact_config["root"]).expanduser()
+
+        # Every run receives its own isolated folder.
+        run_dir = runs_root / pipeline_run_id
 
         artifact_root = run_dir
 
+        model_dir = run_dir / artifact_config["models"]
+        metrics_dir = run_dir / artifact_config["metrics"]
+        onnx_dir = run_dir / artifact_config["onnx"]
+
+        pipeline_runs_dir = run_dir / artifact_config["pipeline_runs"]
+
         data_root = run_dir / "data"
 
+        # Resolve the three run-specific Delta dataset paths.
+        for split_name, relative_path in data_config.get("splits", {}).items():
+
+            relative_path = Path(relative_path)
+
+            if relative_path.is_absolute() or ".." in relative_path.parts:
+                raise ValueError(
+                    f"Invalid relative path for {split_name}: " f"{relative_path}"
+                )
+
+            split_paths[split_name] = run_dir / relative_path
+
+        required_splits = {"train", "validation", "test"}
+
+        missing_splits = required_splits - set(split_paths)
+
+        if missing_splits:
+            raise ValueError(
+                f"Missing Databricks split paths: {sorted(missing_splits)}"
+            )
+
+    # ========================================================
+    # OPTIONAL EXTERNAL RUN DIRECTORY OVERRIDE
+    # ========================================================
+
+    run_dir_override = os.getenv("PIPELINE_RUN_DIR")
+
+    if environment == "local" and run_dir_override:
+
+        run_dir = Path(run_dir_override).expanduser()
+
+        artifact_root = run_dir
+        data_root = run_dir / "data"
         model_dir = run_dir / "models"
-
         metrics_dir = run_dir / "metrics"
-
         onnx_dir = model_dir / "onnx"
-
         pipeline_runs_dir = run_dir / "logs"
 
-    # --------------------------------------------------------
+    # ========================================================
     # FINAL CONFIGURATION
-    # --------------------------------------------------------
+    # ========================================================
 
     return {
         "environment": environment,
+        "pipeline_run_id": os.getenv("PIPELINE_RUN_ID"),
         "run_dir": run_dir,
         "data_source": data_config.get("source"),
         "data_root": data_root,
+        "split_paths": split_paths,
         "catalog": data_config.get("catalog"),
         "schema": data_config.get("schema"),
-        "tables": data_config.get("tables", {}),
+        "volume": data_config.get("volume"),
         "artifact_root": artifact_root,
         "model_dir": model_dir,
         "metrics_dir": metrics_dir,

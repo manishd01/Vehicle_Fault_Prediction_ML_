@@ -2,14 +2,41 @@
 
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
+import re
 
 # ============================================================
-# 1. TABLE CONFIGURATION
+# 1. PIPELINE CONFIGURATION
 # ============================================================
 
-INPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.gold_labeled_sensor"
+dbutils.widgets.text("pipeline_run_id", "")
+dbutils.widgets.text("catalog", "vehicle_fault_catalog")
+dbutils.widgets.text("schema", "vehicle_fault_prediction")
+dbutils.widgets.text("volume", "vehicle_fault_volume")
 
-OUTPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.gold_features"
+PIPELINE_RUN_ID = dbutils.widgets.get("pipeline_run_id").strip()
+CATALOG = dbutils.widgets.get("catalog").strip()
+SCHEMA = dbutils.widgets.get("schema").strip()
+VOLUME = dbutils.widgets.get("volume").strip()
+
+if not re.fullmatch(r"[A-Za-z0-9_-]+", PIPELINE_RUN_ID):
+    raise ValueError("Invalid or missing pipeline_run_id.")
+
+for name, value in {
+    "catalog": CATALOG,
+    "schema": SCHEMA,
+    "volume": VOLUME,
+}.items():
+    if not re.fullmatch(r"[A-Za-z0-9_]+", value):
+        raise ValueError(f"Invalid {name}: {value}")
+
+RUN_ROOT = f"/Volumes/{CATALOG}/{SCHEMA}/{VOLUME}" f"/pipeline_runs/{PIPELINE_RUN_ID}"
+
+INPUT_PATH = f"{RUN_ROOT}/data/gold_labeled"
+OUTPUT_PATH = f"{RUN_ROOT}/data/gold_features"
+
+print("Pipeline run ID:", PIPELINE_RUN_ID)
+print("Input:", INPUT_PATH)
+print("Output:", OUTPUT_PATH)
 
 
 # ============================================================
@@ -34,29 +61,46 @@ sensor_columns = [
 
 print("\n========== READING LABELED DATA ==========")
 
-df = spark.table(INPUT_TABLE)
+df = spark.read.format("delta").load(INPUT_PATH)
 
-print("Input table:", INPUT_TABLE)
-print("Rows:", df.count())
+total_input_rows = df.count()
+
+print("Input rows:", total_input_rows)
 print("Columns:", len(df.columns))
+
+if total_input_rows == 0:
+    raise ValueError("Labeled input is empty.")
+
+if "_run_id" not in df.columns:
+    raise ValueError("Missing _run_id in labeled input.")
+
+invalid_run_rows = df.filter(
+    F.col("_run_id").isNull() | (F.col("_run_id") != PIPELINE_RUN_ID)
+).count()
+
+if invalid_run_rows > 0:
+    raise ValueError("Input contains records belonging to another pipeline run.")
 
 
 # ============================================================
 # 4. VALIDATE REQUIRED COLUMNS
 # ============================================================
 
-print("\n========== VALIDATING SENSOR COLUMNS ==========")
+print("\n========== VALIDATING REQUIRED COLUMNS ==========")
 
 missing_columns = [column for column in sensor_columns if column not in df.columns]
 
 if missing_columns:
     raise ValueError(f"Missing required sensor columns: {missing_columns}")
 
-if "timestamp" not in df.columns:
-    raise ValueError("Timestamp column is missing.")
+for column in ["timestamp", "fault_label", "failure_id"]:
+    if column not in df.columns:
+        raise ValueError(f"Required column is missing: {column}")
 
-if "fault_label" not in df.columns:
-    raise ValueError("Fault label column is missing.")
+null_timestamp_count = df.filter(F.col("timestamp").isNull()).count()
+
+if null_timestamp_count > 0:
+    raise ValueError(f"Found {null_timestamp_count} null timestamps.")
 
 
 # ============================================================
@@ -72,9 +116,8 @@ if "_c0" in df.columns:
 
 time_window = Window.orderBy(*order_columns)
 
-# Current row + previous 29 rows = 30 observations.
-# This is approximately 5 minutes only when sampling is
-# consistently every 10 seconds.
+# Current observation + previous 29 observations.
+# Approximately 5 minutes only with consistent 10-second sampling.
 
 rolling_window = Window.orderBy(*order_columns).rowsBetween(-29, 0)
 
@@ -161,10 +204,13 @@ for sensor in sensor_columns:
 
 print("\n========== FEATURE VALIDATION ==========")
 
-print("Total rows:", df.count())
+total_output_rows = df.count()
+
+print("Total rows:", total_output_rows)
 print("Total columns:", len(df.columns))
 
-print("\nFeature columns:")
+if total_output_rows != total_input_rows:
+    raise ValueError("Feature engineering unexpectedly changed the row count.")
 
 generated_features = [
     column
@@ -172,11 +218,22 @@ generated_features = [
     if (
         "_delta" in column
         or "_rolling_" in column
-        or column in ["hour", "minute", "day_of_week", "hour_sin", "hour_cos"]
+        or column
+        in [
+            "hour",
+            "minute",
+            "day_of_week",
+            "hour_sin",
+            "hour_cos",
+        ]
     )
 ]
 
+print("\nGenerated feature columns:")
 print(generated_features)
+
+if not generated_features:
+    raise ValueError("No feature columns were generated.")
 
 print("\nSample feature data:")
 
@@ -184,7 +241,7 @@ df.select("timestamp", "fault_label", *generated_features[:10]).show(10, truncat
 
 
 # ============================================================
-# 12. SAVE GOLD FEATURES TABLE
+# 12. SAVE RUN-SPECIFIC GOLD FEATURES
 # ============================================================
 
 print("\n========== SAVING GOLD FEATURES ==========")
@@ -193,18 +250,45 @@ print("\n========== SAVING GOLD FEATURES ==========")
     df.write.format("delta")
     .mode("overwrite")
     .option("overwriteSchema", "true")
-    .saveAsTable(OUTPUT_TABLE)
+    .save(OUTPUT_PATH)
 )
+
+print("Saved to:", OUTPUT_PATH)
 
 
 # ============================================================
 # 13. VERIFY OUTPUT
 # ============================================================
 
-saved_df = spark.table(OUTPUT_TABLE)
+print("\n========== VERIFYING OUTPUT ==========")
 
-print("Output table:", OUTPUT_TABLE)
-print("Saved rows:", saved_df.count())
+saved_df = spark.read.format("delta").load(OUTPUT_PATH)
+
+saved_rows = saved_df.count()
+
+print("Input rows:", total_input_rows)
+print("Saved rows:", saved_rows)
 print("Saved columns:", len(saved_df.columns))
 
-print("\n========== FEATURE ENGINEERING COMPLETE ==========")
+if saved_rows != total_input_rows:
+    raise ValueError(
+        f"Row count mismatch: input={total_input_rows}, output={saved_rows}"
+    )
+
+invalid_saved_run_rows = saved_df.filter(
+    F.col("_run_id").isNull() | (F.col("_run_id") != PIPELINE_RUN_ID)
+).count()
+
+if invalid_saved_run_rows > 0:
+    raise ValueError("Output contains records belonging to another pipeline run.")
+
+missing_features = [
+    column for column in generated_features if column not in saved_df.columns
+]
+
+if missing_features:
+    raise ValueError(f"Generated features missing from output: {missing_features}")
+
+print("\n========== STAGE 05 COMPLETED SUCCESSFULLY ==========")
+print("Pipeline run ID:", PIPELINE_RUN_ID)
+print("Output:", OUTPUT_PATH)
