@@ -774,7 +774,6 @@ def submit_or_repair_databricks_run(
 
     if not saved_run_id:
 
-        # Pass the master pipeline Run ID to the Databricks job.
         result = databricks_request(
             host,
             token,
@@ -852,15 +851,12 @@ def submit_or_repair_databricks_run(
                 "Check the Databricks job run."
             )
 
-        repair_payload: dict[str, Any] = {
+        repair_payload = {
             "run_id": int(saved_run_id),
             "rerun_tasks": failed_tasks,
         }
 
-        repair_history = run_info.get(
-            "repair_history",
-            [],
-        )
+        repair_history = run_info.get("repair_history", [])
 
         if repair_history:
             repair_payload["latest_repair_id"] = repair_history[-1].get("id")
@@ -894,120 +890,123 @@ def submit_or_repair_databricks_run(
 # 9. DATABRICKS DATASET EXPORT
 # ============================================================
 
-
-def contains_parquet(path: Path) -> bool:
-
-    if not path.exists():
-        return False
-
-    if path.is_dir():
-        return any(path.rglob("*.parquet"))
-
-    return path.suffix.lower() == ".parquet"
+# ============================================================
+# 9. DATABRICKS JOB EXECUTION
+# ============================================================
 
 
-def validate_databricks_export(
-    export_dir: Path,
-) -> None:
-
-    for split in DATASET_SPLITS:
-
-        source = export_dir / split
-
-        if not source.exists():
-            raise FileNotFoundError(f"Databricks export is missing: {source}")
-
-        if not contains_parquet(source):
-            raise FileNotFoundError(f"No Parquet files found for '{split}': {source}")
-
-
-def export_databricks_datasets(
+def run_databricks_job(
     pipeline: Pipeline,
-    export_dir: Path | None,
 ) -> None:
 
-    data_root = pipeline.run_dir / "data"
-    processed_root = data_root / "processed"
+    host, token, job_id = get_databricks_config()
 
-    data_root.mkdir(parents=True, exist_ok=True)
-
-    existing_splits = {split: processed_root / split for split in DATASET_SPLITS}
-
-    # Check whether all three datasets are already available.
-    all_existing = all(contains_parquet(path) for path in existing_splits.values())
-
-    if all_existing:
-        pipeline.log(
-            "INFO",
-            "All Databricks datasets already exist. Skipping export.",
-            processed_root=str(processed_root),
-        )
-        return
-
-    # Never overwrite partial or unexpected existing data.
-    any_existing = any(path.exists() for path in existing_splits.values())
-
-    if any_existing:
-        raise FileExistsError(
-            f"Incomplete or unexpected datasets exist in: "
-            f"{processed_root}. Refusing to overwrite existing run data."
-        )
-
-    if processed_root.exists() and any(processed_root.iterdir()):
-        raise FileExistsError(
-            f"Unexpected files exist in: {processed_root}. "
-            "Refusing to overwrite existing run data."
-        )
-
-    if export_dir is None:
-        raise RuntimeError(
-            "DATABRICKS_EXPORT_DIR is required because the "
-            "run-specific datasets have not been exported yet."
-        )
-
-    # Validate all source datasets before copying anything.
-    validate_databricks_export(export_dir)
-
-    # Copy into a temporary staging directory.
-    with tempfile.TemporaryDirectory(
-        prefix=".processed_export_",
-        dir=data_root,
-    ) as temporary_directory:
-
-        staged_root = Path(temporary_directory) / "processed"
-        staged_root.mkdir(parents=True, exist_ok=True)
-
-        for split in DATASET_SPLITS:
-
-            source = export_dir / split
-            destination = staged_root / split
-
-            if source.is_dir():
-                shutil.copytree(source, destination)
-            else:
-                destination.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(
-                    source,
-                    destination / source.name,
-                )
-
-            if not contains_parquet(destination):
-                raise RuntimeError(f"Dataset export validation failed: {destination}")
-
-        # Publish only after all three splits pass validation.
-        if processed_root.exists():
-            if any(processed_root.iterdir()):
-                raise FileExistsError(
-                    f"Refusing to replace non-empty directory: " f"{processed_root}"
-                )
-            processed_root.rmdir()
-
-        staged_root.replace(processed_root)
+    databricks_run_id = submit_or_repair_databricks_run(
+        pipeline,
+        host,
+        token,
+        job_id,
+    )
 
     pipeline.log(
         "INFO",
-        "All Databricks datasets exported successfully.",
-        destination=str(processed_root),
+        "Monitoring complete Databricks pipeline.",
+        databricks_run_id=databricks_run_id,
+        pipeline_run_id=pipeline.run_id,
+    )
+
+    # --------------------------------------------------------
+    # Monitor the complete Databricks job:
+    # Stages 01-06 and 11-18
+    # --------------------------------------------------------
+
+    while True:
+
+        result = databricks_request(
+            host,
+            token,
+            f"jobs/runs/get?run_id={databricks_run_id}",
+        )
+
+        state = result.get("state", {})
+
+        lifecycle = state.get("life_cycle_state")
+        result_state = state.get("result_state")
+        state_message = state.get("state_message", "")
+
+        pipeline.log(
+            "INFO",
+            "Databricks job status.",
+            lifecycle=lifecycle,
+            result=result_state,
+            message=state_message,
+        )
+
+        if lifecycle == "TERMINATED":
+
+            if result_state != "SUCCESS":
+                raise RuntimeError(
+                    f"Databricks job failed: " f"{result_state} - {state_message}"
+                )
+
+            break
+
+        if lifecycle in {
+            "INTERNAL_ERROR",
+            "SKIPPED",
+        }:
+            raise RuntimeError(f"Databricks job ended unexpectedly: {state}")
+
+        time.sleep(20)
+
+    # --------------------------------------------------------
+    # Mark notebook stages 01-06 completed
+    # --------------------------------------------------------
+
+    for stage, notebook in DATABRICKS_NOTEBOOKS:
+
+        pipeline.stage_status(
+            stage,
+            "COMPLETED",
+            notebook=notebook,
+            databricks_run_id=databricks_run_id,
+        )
+
+    # --------------------------------------------------------
+    # Mark ML stages 11-18 completed
+    # These stages ran inside Databricks, not local Docker.
+    # --------------------------------------------------------
+
+    for stage, description, script in ML_STAGES:
+
+        pipeline.stage_status(
+            stage,
+            "COMPLETED",
+            script=script,
+            execution_environment="databricks",
+            databricks_run_id=databricks_run_id,
+        )
+
+    pipeline.log(
+        "INFO",
+        "Complete Databricks pipeline finished successfully.",
+        completed_stages=[
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+        ],
+        databricks_run_id=databricks_run_id,
     )
 
 
@@ -1301,34 +1300,41 @@ def main() -> int:
         # DATABRICKS MODE
         # ----------------------------------------------------
 
+        # ----------------------------------------------------
+        # DATABRICKS MODE
+        # ----------------------------------------------------
+
         else:
 
             notebook_stage_ids = [stage for stage, _ in DATABRICKS_NOTEBOOKS]
 
             ml_stage_ids = [stage for stage, _, _ in ML_STAGES]
 
-            first_notebook_stage = pipeline.first_incomplete_stage(notebook_stage_ids)
+            all_databricks_stage_ids = notebook_stage_ids + ml_stage_ids
 
-            if first_notebook_stage is not None:
+            first_incomplete_stage = pipeline.first_incomplete_stage(
+                all_databricks_stage_ids
+            )
+
+            if first_incomplete_stage is not None:
 
                 pipeline.log(
                     "INFO",
-                    "Starting/resuming Databricks processing "
-                    f"from stage {first_notebook_stage}.",
+                    "Starting/resuming complete Databricks pipeline "
+                    f"from incomplete stage {first_incomplete_stage}.",
                 )
 
+                # IMPORTANT:
+                # This job executes stages 01-06 and 11-18.
+                # No local Docker ML execution in Databricks mode.
                 run_databricks_job(pipeline)
 
-            first_ml_stage = pipeline.first_incomplete_stage(ml_stage_ids)
-
-            if first_ml_stage is not None:
+            else:
 
                 pipeline.log(
                     "INFO",
-                    f"Starting from incomplete ML stage " f"{first_ml_stage}.",
+                    "All Databricks pipeline stages are already completed.",
                 )
-
-                execute_ml_stages(pipeline)
 
         # ----------------------------------------------------
         # SUCCESS

@@ -5,18 +5,24 @@ data:
 
   catalog: vehicle_fault_catalog
   schema: vehicle_fault_prediction
+  volume: vehicle_fault_data
 
-  tables:
-    train: vehicle_fault_catalog.vehicle_fault_prediction.gold_train
-    validation: vehicle_fault_catalog.vehicle_fault_prediction.gold_validation
-    test: vehicle_fault_catalog.vehicle_fault_prediction.gold_test
+  # Stage 06 creates these Delta datasets
+  # inside the current pipeline run directory.
+  splits:
+    train: data/processed/train
+    validation: data/processed/validation
+    test: data/processed/test
 
 artifacts:
-  root: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts
-  models: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/models
-  metrics: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/metrics
-  onnx: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/models/onnx
-  pipeline_runs: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/ml_artifacts/pipeline_runs
+  # Parent directory containing individual pipeline runs.
+  root: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/pipeline_runs
+
+  # These paths are relative to the current pipeline run.
+  models: models
+  metrics: metrics
+  onnx: models/onnx
+  pipeline_runs: logs
 
 mlflow:
   tracking_uri: databricks

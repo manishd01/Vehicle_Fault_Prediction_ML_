@@ -5,61 +5,310 @@ resources:
 
       max_concurrent_runs: 1
 
-      # One Run ID shared by all six notebook tasks.
-      # The master pipeline will override this default at runtime.
+      # ======================================================
+      # JOB PARAMETERS
+      # ======================================================
+
       parameters:
         - name: pipeline_run_id
           default: "UNSET_RUN_ID"
 
+        - name: catalog
+          default: "vehicle_fault_catalog"
+
+        - name: schema
+          default: "vehicle_fault_prediction"
+
+        - name: volume
+          default: "vehicle_fault_data"
+
+      # ======================================================
+      # SHARED JOB CLUSTER
+      # All 14 tasks use this same cluster.
+      # Databricks terminates it after the job run.
+      # ======================================================
+      # ======================================================
+      # SERVERLESS PYTHON ENVIRONMENT FOR ML TASKS
+      # ======================================================
+
+      environments:
+        - environment_key: ml_environment
+          spec:
+            environment_version: "6"
+            dependencies:
+              - "-r ${workspace.file_path}/services/ml-training/requirements.txt"
+              - "torch"
+      # ======================================================
+      # TASKS
+      # ======================================================
+
       tasks:
-        # STAGE 01: Bronze ingestion
+        # ====================================================
+        # STAGE 01: BRONZE INGESTION
+        # ====================================================
+
         - task_key: bronze_ingestion
+
           notebook_task:
             notebook_path: ../databricks/notebooks/01_bronze_ingestion.py
+
             base_parameters:
               pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
 
-        # STAGE 02: Silver quality
+        # ====================================================
+        # STAGE 02: SILVER QUALITY
+        # ====================================================
+
         - task_key: silver_quality
+
           depends_on:
             - task_key: bronze_ingestion
+
           notebook_task:
             notebook_path: ../databricks/notebooks/02_silver_quality.py
+
             base_parameters:
               pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
 
-        # STAGE 03: Silver time series
+        # ====================================================
+        # STAGE 03: SILVER TIME SERIES
+        # ====================================================
+
         - task_key: silver_timeseries
+
           depends_on:
             - task_key: silver_quality
+
           notebook_task:
             notebook_path: ../databricks/notebooks/03_silver_timeseries.py
+
             base_parameters:
               pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
 
-        # STAGE 04: Gold labels
+        # ====================================================
+        # STAGE 04: GOLD LABELS
+        # ====================================================
+
         - task_key: gold_labels
+
           depends_on:
             - task_key: silver_timeseries
+
           notebook_task:
             notebook_path: ../databricks/notebooks/04_gold_labels.py
+
             base_parameters:
               pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
 
-        # STAGE 05: Gold features
+        # ====================================================
+        # STAGE 05: GOLD FEATURES
+        # ====================================================
+
         - task_key: gold_features
+
           depends_on:
             - task_key: gold_labels
+
           notebook_task:
             notebook_path: ../databricks/notebooks/05_gold_features.py
+
             base_parameters:
               pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
 
-        # STAGE 06: Gold dataset
+        # ====================================================
+        # STAGE 06: GOLD DATASET
+        # ====================================================
+
         - task_key: gold_dataset
+
           depends_on:
             - task_key: gold_features
+
           notebook_task:
             notebook_path: ../databricks/notebooks/06_gold_dataset.py
+
             base_parameters:
               pipeline_run_id: "{{job.parameters.pipeline_run_id}}"
+              catalog: "{{job.parameters.catalog}}"
+              schema: "{{job.parameters.schema}}"
+              volume: "{{job.parameters.volume}}"
+
+        # ====================================================
+        # SHARED ML TASK CONFIGURATION
+        # Each task invokes the same ML runner.
+        # ====================================================
+
+        # STAGE 11: BASELINE LOGISTIC REGRESSION
+
+        - task_key: ml_baseline_11
+
+          depends_on:
+            - task_key: gold_dataset
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "11"
+
+          environment_key: ml_environment
+
+        # STAGE 12: RANDOM FOREST
+
+        - task_key: ml_random_forest_12
+
+          depends_on:
+            - task_key: ml_baseline_11
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "12"
+
+          environment_key: ml_environment
+
+        # STAGE 13: DEEP LEARNING
+
+        - task_key: ml_deep_learning_13
+
+          depends_on:
+            - task_key: ml_random_forest_12
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "13"
+
+          environment_key: ml_environment
+
+        # STAGE 14: MODEL EVALUATION
+
+        - task_key: ml_evaluation_14
+
+          depends_on:
+            - task_key: ml_deep_learning_13
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "14"
+
+          environment_key: ml_environment
+
+        # STAGE 15: HYPERPARAMETER TUNING
+
+        - task_key: ml_tuning_15
+
+          depends_on:
+            - task_key: ml_evaluation_14
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "15"
+
+          environment_key: ml_environment
+
+        # STAGE 16: MLFLOW TRACKING
+
+        - task_key: mlflow_tracking_16
+
+          depends_on:
+            - task_key: ml_tuning_15
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "16"
+
+          environment_key: ml_environment
+
+        # STAGE 17: ONNX EXPORT
+
+        - task_key: onnx_export_17
+
+          depends_on:
+            - task_key: mlflow_tracking_16
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "17"
+
+          environment_key: ml_environment
+
+        # STAGE 18: ONNX BENCHMARKING
+
+        - task_key: onnx_benchmark_18
+
+          depends_on:
+            - task_key: onnx_export_17
+
+          spark_python_task:
+            python_file: ../services/ml-training/run_ml_training.py
+
+            parameters:
+              - "--environment"
+              - "databricks"
+              - "--pipeline-run-id"
+              - "{{job.parameters.pipeline_run_id}}"
+              - "--stage"
+              - "18"
+
+          environment_key: ml_environment
