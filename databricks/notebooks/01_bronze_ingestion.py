@@ -32,7 +32,8 @@ dbutils.widgets.text("catalog", "vehicle_fault_catalog")
 dbutils.widgets.text("schema", "vehicle_fault_prediction")
 dbutils.widgets.text("volume", "vehicle_fault_data")
 
-dbutils.widgets.text("source_file", "MetroPT3(AirCompressor).csv")
+# dbutils.widgets.text("source_file", "MetroPT3(AirCompressor).csv")
+dbutils.widgets.text("source_file", "sample_small_meterpt3.csv")
 
 dbutils.widgets.text("machine_id", "metropt3_compressor_01")
 

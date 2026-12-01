@@ -17,6 +17,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
+
+# load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
 # ============================================================
 # 1. PROJECT CONFIGURATION
 # ============================================================
@@ -897,7 +902,7 @@ def submit_or_repair_databricks_run(
 
 def run_databricks_job(
     pipeline: Pipeline,
-) -> None:
+) -> None:  # correct definition with delta tables
 
     host, token, job_id = get_databricks_config()
 
@@ -939,7 +944,7 @@ def run_databricks_job(
             "Databricks job status.",
             lifecycle=lifecycle,
             result=result_state,
-            message=state_message,
+            state_message=state_message,
         )
 
         if lifecycle == "TERMINATED":
@@ -1010,97 +1015,96 @@ def run_databricks_job(
     )
 
 
-def run_databricks_job(
-    pipeline: Pipeline,
-) -> None:
+# def run_databricks_job(
+#     pipeline: Pipeline,
+# ) -> None:  # older fucntion where using parquetconversion into datarbicks run-----wrong
+#     host, token, job_id = get_databricks_config()
 
-    host, token, job_id = get_databricks_config()
+#     databricks_run_id = submit_or_repair_databricks_run(
+#         pipeline,
+#         host,
+#         token,
+#         job_id,
+#     )
 
-    databricks_run_id = submit_or_repair_databricks_run(
-        pipeline,
-        host,
-        token,
-        job_id,
-    )
+#     # --------------------------------------------------------
+#     # 1. Monitor Databricks job execution
+#     # --------------------------------------------------------
 
-    # --------------------------------------------------------
-    # 1. Monitor Databricks job execution
-    # --------------------------------------------------------
+#     while True:
 
-    while True:
+#         result = databricks_request(
+#             host,
+#             token,
+#             f"jobs/runs/get?run_id={databricks_run_id}",
+#         )
 
-        result = databricks_request(
-            host,
-            token,
-            f"jobs/runs/get?run_id={databricks_run_id}",
-        )
+#         state = result.get("state", {})
 
-        state = result.get("state", {})
+#         lifecycle = state.get("life_cycle_state")
+#         result_state = state.get("result_state")
+#         state_message = state.get("state_message", "")
 
-        lifecycle = state.get("life_cycle_state")
-        result_state = state.get("result_state")
-        state_message = state.get("state_message", "")
+#         pipeline.log(
+#             "INFO",
+#             "Databricks job status",
+#             lifecycle=lifecycle,
+#             result=result_state,
+#             state_message=state_message,
+#         )
 
-        pipeline.log(
-            "INFO",
-            "Databricks job status",
-            lifecycle=lifecycle,
-            result=result_state,
-            message=state_message,
-        )
+#         if lifecycle == "TERMINATED":
 
-        if lifecycle == "TERMINATED":
+#             if result_state != "SUCCESS":
+#                 raise RuntimeError(
+#                     f"Databricks job failed: " f"{result_state} - {state_message}"
+#                 )
 
-            if result_state != "SUCCESS":
-                raise RuntimeError(
-                    f"Databricks job failed: " f"{result_state} - {state_message}"
-                )
+#             break
 
-            break
+#         if lifecycle in {
+#             "INTERNAL_ERROR",
+#             "SKIPPED",
+#         }:
+#             raise RuntimeError(f"Databricks job ended unexpectedly: {state}")
 
-        if lifecycle in {
-            "INTERNAL_ERROR",
-            "SKIPPED",
-        }:
-            raise RuntimeError(f"Databricks job ended unexpectedly: {state}")
+#         time.sleep(20)
 
-        time.sleep(20)
+#         # --------------------------------------------------------
+#         # 2. Validate and export ML datasets
+#         # --------------------------------------------------------
 
-        # --------------------------------------------------------
-        # 2. Validate and export ML datasets
-        # --------------------------------------------------------
+#         export_dir_value = os.environ.get(
+#             "DATABRICKS_EXPORT_DIR",
+#             "",
+#         ).strip()
 
-        export_dir_value = os.environ.get(
-            "DATABRICKS_EXPORT_DIR",
-            "",
-        ).strip()
+#     export_dir = (
+#         Path(export_dir_value).expanduser().resolve() if export_dir_value else None
+#     )
 
-    export_dir = (
-        Path(export_dir_value).expanduser().resolve() if export_dir_value else None
-    )
+#     export_databricks_datasets(
+#         pipeline,
+#         export_dir,
+#     )
 
-    export_databricks_datasets(
-        pipeline,
-        export_dir,
-    )
+#     # --------------------------------------------------------
+#     # 3. Mark notebook stages COMPLETED only after export
+#     # --------------------------------------------------------
 
-    # --------------------------------------------------------
-    # 3. Mark notebook stages COMPLETED only after export
-    # --------------------------------------------------------
+#     for stage, notebook in DATABRICKS_NOTEBOOKS:
 
-    for stage, notebook in DATABRICKS_NOTEBOOKS:
+#         pipeline.stage_status(
+#             stage,
+#             "COMPLETED",
+#             notebook=notebook,
+#             databricks_run_id=databricks_run_id,
+#         )
 
-        pipeline.stage_status(
-            stage,
-            "COMPLETED",
-            notebook=notebook,
-            databricks_run_id=databricks_run_id,
-        )
-
-    pipeline.log(
-        "INFO",
-        "Databricks processing and all three dataset exports completed.",
-    )
+#     pipeline.log(
+#         "INFO",
+#         "Databricks processing and all three dataset exports completed.",
+#     )
 
 
 # ============================================================
@@ -1418,3 +1422,23 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# PS M:\projects\Resum_project\MLProject\Vehicle_Fault_Prediction> python .\run_pipeline.py --mode local --input .\data\raw\sample_small_meterpt3.csv --resume
+# python .\run_pipeline.py --mode local --input .\data\raw\sample_small_meterpt3.csv
+# python .\run_pipeline.py --mode databricks
+
+# python .\run_pipeline.py --mode databricks --resume DATABRICKS_20261201T175829784900Z
+
+
+# # Create virtual environment (only once)
+# python -m venv .venv
+
+# # Activate it
+# .\.venv\Scripts\Activate.ps1
+
+# # Upgrade pip
+# python -m pip install --upgrade pip
+
+# # Install orchestrator dependency
+# python -m pip install python-dotenv

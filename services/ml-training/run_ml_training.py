@@ -698,12 +698,20 @@ def main() -> int:
         # LOG FILE
         # ----------------------------------------------------
 
-        LOG_PATH = CONFIG["pipeline_runs_dir"] / "ml_training.jsonl"
+        if environment == "local":
 
-        LOG_PATH.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+            LOG_PATH = CONFIG["pipeline_runs_dir"] / "ml_training.jsonl"
+
+            LOG_PATH.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+        else:
+
+            # Databricks captures stdout in the task output.
+            # Avoid append operations on the Unity Catalog Volume.
+            LOG_PATH = None
 
         # ----------------------------------------------------
         # SELECT STAGES
