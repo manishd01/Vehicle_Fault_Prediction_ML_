@@ -18,6 +18,7 @@
 # ============================================================
 
 import hashlib
+import pandas as pd
 import re
 from pathlib import Path
 
@@ -141,21 +142,86 @@ with open(source_path, "rb") as file:
 
 source_hash = sha256.hexdigest()
 
+
 print("Source SHA256:", source_hash)
 
-
 # ============================================================
-# 8. READ RAW CSV USING SPARK
+#
+# ============================================================
+# 8. DETECT FILE FORMAT AND READ SOURCE DATA
 # ============================================================
 
-df = (
-    spark.read.format("csv")
-    .option("header", "true")
-    .option("inferSchema", "true")
-    .option("timestampFormat", "yyyy-MM-dd HH:mm:ss")
-    .option("mode", "PERMISSIVE")
-    .load(source_path)
-)
+with open(source_path, "rb") as file:
+    file_signature = file.read(16)
+
+if file_signature.startswith(b"PK\x03\x04"):
+    print("Detected Excel workbook.")
+
+    # pandas_df = pd.read_excel(source_path, engine="openpyxl")
+
+    # if pandas_df.empty:
+    #     raise ValueError("Excel source dataset contains zero records.")
+
+    # df = spark.createDataFrame(pandas_df)
+
+    # =------------------------
+    # NEW: Read Excel workbook
+    pandas_df = pd.read_excel(source_path, engine="openpyxl")
+
+    if pandas_df.empty:
+        raise ValueError("Excel source dataset contains zero records.")
+
+    # NEW: Remove automatically generated Excel index columns
+    unnamed_columns = [
+        column
+        for column in pandas_df.columns
+        if str(column).strip().lower().startswith("unnamed:")
+    ]
+
+    if unnamed_columns:
+        print(f"Removing unnecessary index columns: {unnamed_columns}")
+        pandas_df = pandas_df.drop(columns=unnamed_columns)
+
+    # NEW: Normalize column names for Delta compatibility
+    pandas_df.columns = [
+        str(column).strip().lower().replace(" ", "_") for column in pandas_df.columns
+    ]
+
+    print("Final input columns:", pandas_df.columns.tolist())
+
+    # Convert Pandas DataFrame to Spark DataFrame
+    df = spark.createDataFrame(pandas_df)
+
+
+else:
+    print("Detected CSV file.")
+
+    df = (
+        spark.read.format("csv")
+        .option("header", "true")
+        .option("inferSchema", "true")
+        .option("timestampFormat", "yyyy-MM-dd HH:mm:ss")
+        .option("mode", "PERMISSIVE")
+        .load(source_path)
+    )
+
+print("Input rows:", df.count())
+print("Input columns:", len(df.columns))
+df.printSchema()
+
+
+# # ============================================================
+# # 8. READ RAW CSV USING SPARK
+# # ============================================================
+
+# df = (
+#     spark.read.format("csv")
+#     .option("header", "true")
+#     .option("inferSchema", "true")
+#     .option("timestampFormat", "yyyy-MM-dd HH:mm:ss")
+#     .option("mode", "PERMISSIVE")
+#     .load(source_path)
+# )
 
 
 # ============================================================
@@ -168,8 +234,20 @@ if not df.columns:
 if len(df.columns) != len(set(df.columns)):
     raise ValueError("Duplicate column names detected.")
 
-if "timestamp" not in df.columns:
-    raise ValueError("Required timestamp column is missing.")
+# Normalize column names
+df = df.toDF(*[c.strip().replace("\ufeff", "").lower() for c in df.columns])
+
+# Detect timestamp column
+timestamp_candidates = ["timestamp", "time", "datetime", "date"]
+
+timestamp_col = next((c for c in timestamp_candidates if c in df.columns), None)
+
+if timestamp_col is None:
+    raise ValueError(f"Timestamp column not found. Available columns: {df.columns}")
+
+# Standardize the column name
+if timestamp_col != "timestamp":
+    df = df.withColumnRenamed(timestamp_col, "timestamp")
 
 if "machine_id" in df.columns:
     raise ValueError(

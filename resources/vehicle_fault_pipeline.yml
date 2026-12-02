@@ -38,6 +38,7 @@ resources:
             dependencies:
               - "-r ${workspace.file_path}/services/ml-training/requirements.txt"
               - "torch"
+              - "openpyxl"
       # ======================================================
       # TASKS
       # ======================================================
@@ -45,9 +46,10 @@ resources:
       tasks:
         # ====================================================
         # STAGE 01: BRONZE INGESTION
-        # ====================================================
+        # ====================  ================================
 
         - task_key: bronze_ingestion
+          environment_key: ml_environment #need to here for-> using openpyxl
 
           notebook_task:
             notebook_path: ../databricks/notebooks/01_bronze_ingestion.py

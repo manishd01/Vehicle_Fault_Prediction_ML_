@@ -40,20 +40,20 @@ print("Output:", OUTPUT_PATH)
 
 
 # ============================================================
+# ============================================================
 # 2. SENSOR COLUMNS
 # ============================================================
 
 sensor_columns = [
-    "TP2",
-    "TP3",
-    "H1",
-    "DV_pressure",
-    "Reservoirs",
-    "Oil_temperature",
-    "Motor_current",
-    "Caudal_impulses",
+    "tp2",
+    "tp3",
+    "h1",
+    "dv_pressure",
+    "reservoirs",
+    "oil_temperature",
+    "motor_current",
+    "caudal_impulses",
 ]
-
 
 # ============================================================
 # 3. READ LABELED DATA
@@ -61,9 +61,20 @@ sensor_columns = [
 
 print("\n========== READING LABELED DATA ==========")
 
+# df = spark.read.format("delta").load(INPUT_PATH)
+
+# total_input_rows = df.count()
+
+
 df = spark.read.format("delta").load(INPUT_PATH)
 
+# NEW: Normalize column names to lowercase
+df = df.toDF(*[column.strip().lower().replace(" ", "_") for column in df.columns])
+
 total_input_rows = df.count()
+
+print("Normalized columns:", df.columns)
+
 
 print("Input rows:", total_input_rows)
 print("Columns:", len(df.columns))
@@ -109,17 +120,9 @@ if null_timestamp_count > 0:
 
 print("\n========== DEFINING WINDOWS ==========")
 
-order_columns = [F.col("timestamp").asc()]
+time_window = Window.orderBy(F.col("timestamp").asc())
 
-if "_c0" in df.columns:
-    order_columns.append(F.col("_c0").asc())
-
-time_window = Window.orderBy(*order_columns)
-
-# Current observation + previous 29 observations.
-# Approximately 5 minutes only with consistent 10-second sampling.
-
-rolling_window = Window.orderBy(*order_columns).rowsBetween(-29, 0)
+rolling_window = Window.orderBy(F.col("timestamp").asc()).rowsBetween(-29, 0)
 
 
 # ============================================================
