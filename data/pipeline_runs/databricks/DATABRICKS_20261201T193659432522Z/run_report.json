@@ -1,0 +1,19 @@
+{
+    "run_id": "DATABRICKS_20261201T193659432522Z",
+    "mode": "databricks",
+    "status": "FAILED",
+    "created_at": "2026-12-01T19:36:59.433218+00:00",
+    "updated_at": "2026-12-01T19:37:25.341588+00:00",
+    "completed_at": null,
+    "failed_at": "2026-12-01T19:37:25.320879+00:00",
+    "input_path": null,
+    "input_fingerprint": "a85062cae98e44d881bdd757647389828f0b3aa9ba3282eeb0ac0da845893b11",
+    "stage_summary": {
+        "completed": 0,
+        "failed": 0,
+        "running": 0,
+        "pending": 0
+    },
+    "stages": {},
+    "error": "Databricks job ended unexpectedly: {'life_cycle_state': 'INTERNAL_ERROR', 'result_state': 'FAILED', 'state_message': 'Task bronze_ingestion failed with message: Workload failed, see run output for details. This caused all downstream tasks to get skipped.', 'user_cancelled_or_timedout': False}"
+}

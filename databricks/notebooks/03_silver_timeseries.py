@@ -2,14 +2,41 @@
 
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
+import re
 
 # ============================================================
-# 1. TABLE CONFIGURATION
+# 1. PIPELINE CONFIGURATION
 # ============================================================
 
-INPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.silver_sensor_clean"
+dbutils.widgets.text("pipeline_run_id", "")
+dbutils.widgets.text("catalog", "vehicle_fault_catalog")
+dbutils.widgets.text("schema", "vehicle_fault_prediction")
+dbutils.widgets.text("volume", "vehicle_fault_volume")
 
-OUTPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.silver_timeseries"
+PIPELINE_RUN_ID = dbutils.widgets.get("pipeline_run_id").strip()
+CATALOG = dbutils.widgets.get("catalog").strip()
+SCHEMA = dbutils.widgets.get("schema").strip()
+VOLUME = dbutils.widgets.get("volume").strip()
+
+if not re.fullmatch(r"[A-Za-z0-9_-]+", PIPELINE_RUN_ID):
+    raise ValueError("Invalid or missing pipeline_run_id.")
+
+for name, value in {
+    "catalog": CATALOG,
+    "schema": SCHEMA,
+    "volume": VOLUME,
+}.items():
+    if not re.fullmatch(r"[A-Za-z0-9_]+", value):
+        raise ValueError(f"Invalid {name}: {value}")
+
+RUN_ROOT = f"/Volumes/{CATALOG}/{SCHEMA}/{VOLUME}" f"/pipeline_runs/{PIPELINE_RUN_ID}"
+
+INPUT_PATH = f"{RUN_ROOT}/data/silver"
+OUTPUT_PATH = f"{RUN_ROOT}/data/silver_timeseries"
+
+print("Pipeline run ID:", PIPELINE_RUN_ID)
+print("Input path:", INPUT_PATH)
+print("Output path:", OUTPUT_PATH)
 
 
 # ============================================================
@@ -18,13 +45,31 @@ OUTPUT_TABLE = "vehicle_fault_catalog.vehicle_fault_prediction.silver_timeseries
 
 print("\n========== LOADING SILVER DATA ==========")
 
-df = spark.table(INPUT_TABLE)
+df = spark.read.format("delta").load(INPUT_PATH)
 
 total_rows = df.count()
 
-print("Input table:", INPUT_TABLE)
-print("Rows:", total_rows)
-print("Columns:", len(df.columns))
+print("Input rows:", total_rows)
+print("Input columns:", len(df.columns))
+
+if "_run_id" not in df.columns:
+    raise ValueError("Missing _run_id in Silver input.")
+
+if "timestamp" not in df.columns:
+    raise ValueError("Missing timestamp column in Silver input.")
+
+if total_rows == 0:
+    raise ValueError("Silver input is empty. Cannot prepare time-series data.")
+
+invalid_run_rows = df.filter(
+    F.col("_run_id").isNull() | (F.col("_run_id") != PIPELINE_RUN_ID)
+).count()
+
+if invalid_run_rows > 0:
+    raise ValueError(
+        f"Silver input contains {invalid_run_rows} rows "
+        "belonging to another or invalid pipeline run."
+    )
 
 
 # ============================================================
@@ -64,9 +109,14 @@ print("Duplicate timestamp rows:", duplicate_timestamp_rows)
 
 if duplicate_timestamp_rows > 0:
     print("WARNING: Duplicate timestamps found.")
-    df.groupBy("timestamp").count().filter(F.col("count") > 1).orderBy(
-        "timestamp"
-    ).show(20, truncate=False)
+
+    (
+        df.groupBy("timestamp")
+        .count()
+        .filter(F.col("count") > 1)
+        .orderBy("timestamp")
+        .show(20, truncate=False)
+    )
 
 
 # ============================================================
@@ -75,8 +125,8 @@ if duplicate_timestamp_rows > 0:
 
 print("\n========== CREATING TIME ORDER ==========")
 
-# Use the original index as a tie-breaker if available.
-# This provides deterministic ordering when timestamps match.
+# Use original CSV index as a tie-breaker when available.
+# This preserves deterministic ordering for equal timestamps.
 
 order_columns = [F.col("timestamp").asc()]
 
@@ -133,20 +183,23 @@ df.select(
 
 print("\n========== FIRST RECORDS ==========")
 
-df.orderBy("timestamp").select("timestamp", "time_since_previous_seconds").show(
-    10, truncate=False
+(
+    df.orderBy("timestamp")
+    .select("timestamp", "time_since_previous_seconds")
+    .show(10, truncate=False)
 )
-
 
 print("\n========== LAST RECORDS ==========")
 
-df.orderBy(F.col("timestamp").desc()).select(
-    "timestamp", "time_since_previous_seconds"
-).show(10, truncate=False)
+(
+    df.orderBy(F.col("timestamp").desc())
+    .select("timestamp", "time_since_previous_seconds")
+    .show(10, truncate=False)
+)
 
 
 # ============================================================
-# 10. SAVE SILVER TIME-SERIES DELTA TABLE
+# 10. SAVE RUN-SPECIFIC TIME-SERIES DATA
 # ============================================================
 
 print("\n========== SAVING TIME-SERIES DATA ==========")
@@ -155,21 +208,37 @@ print("\n========== SAVING TIME-SERIES DATA ==========")
     df.write.format("delta")
     .mode("overwrite")
     .option("overwriteSchema", "true")
-    .saveAsTable(OUTPUT_TABLE)
+    .save(OUTPUT_PATH)
 )
+
+print("Saved time-series data to:", OUTPUT_PATH)
 
 
 # ============================================================
 # 11. VERIFY OUTPUT
 # ============================================================
 
-print("\n========== VERIFYING OUTPUT TABLE ==========")
+print("\n========== VERIFYING OUTPUT ==========")
 
-saved_df = spark.table(OUTPUT_TABLE)
+saved_df = spark.read.format("delta").load(OUTPUT_PATH)
 
-print("Output table:", OUTPUT_TABLE)
-print("Saved rows:", saved_df.count())
+saved_rows = saved_df.count()
+
+print("Input rows:", total_rows)
+print("Saved rows:", saved_rows)
+
+if saved_rows != total_rows:
+    raise ValueError(f"Row count mismatch: input={total_rows}, output={saved_rows}")
+
+invalid_saved_run_rows = saved_df.filter(
+    F.col("_run_id").isNull() | (F.col("_run_id") != PIPELINE_RUN_ID)
+).count()
+
+if invalid_saved_run_rows > 0:
+    raise ValueError("Output contains records belonging to another pipeline run.")
 
 saved_df.printSchema()
 
-print("\n========== TIME-SERIES PREPARATION COMPLETE ==========")
+print("\n========== STAGE 03 COMPLETED SUCCESSFULLY ==========")
+print("Pipeline run ID:", PIPELINE_RUN_ID)
+print("Output:", OUTPUT_PATH)

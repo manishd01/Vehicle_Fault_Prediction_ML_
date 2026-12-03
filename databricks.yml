@@ -1,0 +1,13 @@
+bundle:
+  name: vehicle_fault_prediction
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development
+    default: true
+
+    workspace:
+      host: https://dbc-34436aaa-dc7c.cloud.databricks.com

@@ -1,0 +1,32 @@
+environment: databricks
+
+data:
+  source: delta
+
+  catalog: vehicle_fault_catalog
+  schema: vehicle_fault_prediction
+  volume: vehicle_fault_data
+
+  # Stage 06 creates these Delta datasets
+  # inside the current pipeline run directory.
+  splits:
+    train: data/processed/train
+    validation: data/processed/validation
+    test: data/processed/test
+
+artifacts:
+  # Parent directory containing individual pipeline runs.
+  root: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/pipeline_runs
+
+  # These paths are relative to the current pipeline run.
+  models: models
+  metrics: metrics
+  onnx: models/onnx
+  pipeline_runs: logs
+
+mlflow:
+  tracking_uri: databricks
+  experiment_name: /Shared/vehicle-fault-prediction
+
+target:
+  column: fault_label

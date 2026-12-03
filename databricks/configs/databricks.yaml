@@ -1,21 +1,32 @@
-# Databricks configuration
+# Databricks ML training configuration
+# Stages 11-18 read run-specific Delta datasets directly.
 
-databricks:
-  catalog: main
+environment: databricks
+
+data:
+  source: delta
+
+  catalog: vehicle_fault_catalog
   schema: vehicle_fault_prediction
+  volume: vehicle_fault_data
 
-  compute:
-    runtime: "15.4 LTS"
+  pipeline_runs_path: pipeline_runs
 
-  storage:
-    volume: vehicle_fault_data
-    source_file: "MetroPT3(AirCompressor).csv"
+  splits:
+    train: data/processed/train
+    validation: data/processed/validation
+    test: data/processed/test
 
-  bronze:
-    table: bronze_sensor_raw
-    format: delta
-    write_mode: append
+artifacts:
+  root: /Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/pipeline_runs
+  models: models
+  metrics: metrics
+  onnx: models/onnx
+  pipeline_runs: logs
 
-  dataset:
-    machine_id: metropt3_compressor_01
-    timestamp_column: timestamp
+mlflow:
+  tracking_uri: databricks
+  experiment_name: /Shared/vehicle-fault-prediction
+
+target:
+  column: fault_label

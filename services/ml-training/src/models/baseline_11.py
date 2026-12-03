@@ -130,16 +130,55 @@ def prepare_training_data(
     print("\n========== VALIDATION TARGET ==========")
     print(validation_df["fault_label"].value_counts().sort_index())
 
-    drop_columns = [
+    # drop_columns = [
+    #     "_c0",
+    #     "timestamp",
+    #     "failure_id",
+    #     "fault_label",
+    # ]
+
+    # feature_columns = [
+    #     column for column in train_df.columns if column not in drop_columns
+    # ]
+
+    # REPLACE: Feature selection
+
+    # Metadata and identifiers must not be used as model features.
+    excluded_columns = {
         "_c0",
         "timestamp",
+        "datetime",
+        "date",
         "failure_id",
         "fault_label",
+        "machine_id",
+        "_source_file",
+        "_source_file_sha256",
+        "_ingested_at",
+        "_run_id",
+        "pipeline_run_id",
+    }
+
+    # Select only numeric features available in both datasets.
+    feature_columns = [
+        column
+        for column in train_df.columns
+        if (
+            column not in excluded_columns
+            and column in validation_df.columns
+            and pd.api.types.is_numeric_dtype(train_df[column])
+            and pd.api.types.is_numeric_dtype(validation_df[column])
+        )
     ]
 
-    feature_columns = [
-        column for column in train_df.columns if column not in drop_columns
-    ]
+    if not feature_columns:
+        raise ValueError("No valid numeric model features were found.")
+
+    print("\n========== NUMERIC FEATURE SELECTION ==========")
+    print("Number of numeric features:", len(feature_columns))
+
+    for feature in feature_columns:
+        print(" -", feature)
 
     if not feature_columns:
         raise ValueError("No model features were found.")

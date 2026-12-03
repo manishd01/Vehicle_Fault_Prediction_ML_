@@ -1,0 +1,5 @@
+{"timestamp": "2026-11-30T14:11:46.998517+00:00", "level": "INFO", "message": "ML training execution started.", "environment": "local", "selected_stages": [18]}
+{"timestamp": "2026-11-30T14:11:48.161269+00:00", "level": "INFO", "message": "Required datasets loaded.", "datasets": {"test": [36, 65]}}
+{"timestamp": "2026-11-30T14:11:48.172780+00:00", "level": "INFO", "message": "Starting ML stage 18: ONNX Benchmarking", "stage": 18}
+{"timestamp": "2026-11-30T14:11:49.552224+00:00", "level": "INFO", "message": "Completed ML stage 18: ONNX Benchmarking", "stage": 18}
+{"timestamp": "2026-11-30T14:11:49.559708+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [18]}

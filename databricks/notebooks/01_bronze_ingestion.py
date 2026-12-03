@@ -5,11 +5,11 @@
 # Project: Vehicle Fault Prediction
 #
 # Purpose:
-#   1. Read raw MetroPT3 CSV from Unity Catalog Volume.
-#   2. Preserve original sensor columns.
+#   1. Read the original CSV from Unity Catalog Volume.
+#   2. Preserve the original sensor columns.
 #   3. Add ingestion metadata.
-#   4. Write data into a managed Delta table.
-#   5. Make repeat ingestion of the same file idempotent.
+#   4. Write Bronze Delta data inside this pipeline run folder.
+#   5. Never overwrite data belonging to another run.
 # ============================================================
 
 
@@ -18,9 +18,9 @@
 # ============================================================
 
 import hashlib
-import uuid
-from pathlib import Path
+import pandas as pd
 import re
+from pathlib import Path
 
 from pyspark.sql import functions as F
 
@@ -28,31 +28,28 @@ from pyspark.sql import functions as F
 # 2. NOTEBOOK PARAMETERS
 # ============================================================
 
-# dbutils.widgets.text("catalog", "main")
+dbutils.widgets.text("pipeline_run_id", "UNSET_RUN_ID")
 dbutils.widgets.text("catalog", "vehicle_fault_catalog")
 dbutils.widgets.text("schema", "vehicle_fault_prediction")
 dbutils.widgets.text("volume", "vehicle_fault_data")
 
-dbutils.widgets.text("source_file", "MetroPT3(AirCompressor).csv")
+# dbutils.widgets.text("source_file", "MetroPT3(AirCompressor).csv")
+dbutils.widgets.text("source_file", "sample_small_meterpt3.csv")
 
 dbutils.widgets.text("machine_id", "metropt3_compressor_01")
 
-dbutils.widgets.text("table_name", "bronze_sensor_raw")
 
-
-# Read parameters
-
+pipeline_run_id = dbutils.widgets.get("pipeline_run_id")
 catalog = dbutils.widgets.get("catalog")
 schema = dbutils.widgets.get("schema")
 volume = dbutils.widgets.get("volume")
 
 source_file = dbutils.widgets.get("source_file")
 machine_id = dbutils.widgets.get("machine_id")
-table_name = dbutils.widgets.get("table_name")
 
 
 # ============================================================
-# 3. VALIDATE IDENTIFIERS
+# 3. VALIDATE PARAMETERS
 # ============================================================
 
 
@@ -67,34 +64,51 @@ def validate_identifier(value, name):
 catalog = validate_identifier(catalog, "catalog")
 schema = validate_identifier(schema, "schema")
 volume = validate_identifier(volume, "volume")
-table_name = validate_identifier(table_name, "table_name")
+
+
+if not re.fullmatch(r"[A-Za-z0-9_-]+", pipeline_run_id):
+    raise ValueError(f"Invalid pipeline_run_id: {pipeline_run_id}")
+
+if pipeline_run_id == "UNSET_RUN_ID":
+    raise ValueError("pipeline_run_id was not supplied by run_pipeline.py.")
+
+if not source_file or Path(source_file).name != source_file:
+    raise ValueError("source_file must be a filename, not a directory path.")
 
 
 # ============================================================
-# 4. BUILD UNITY CATALOG PATHS
+# 4. BUILD RUN-SPECIFIC VOLUME PATHS
 # ============================================================
 
-volume_path = f"/Volumes/{catalog}/{schema}/{volume}"
+volume_root = f"/Volumes/{catalog}/{schema}/{volume}"
 
-source_path = f"{volume_path}/{source_file}"
+source_path = f"{volume_root}/{source_file}"
 
-full_table_name = f"{catalog}.{schema}.{table_name}"
+run_root = f"{volume_root}/pipeline_runs/{pipeline_run_id}"
 
+bronze_path = f"{run_root}/data/bronze"
+
+
+# ============================================================
+# 5. DISPLAY RUN CONFIGURATION
+# ============================================================
 
 print("=" * 70)
 print("VEHICLE FAULT PREDICTION - BRONZE INGESTION")
 print("=" * 70)
 
+print("Pipeline Run ID:", pipeline_run_id)
 print("Catalog:", catalog)
 print("Schema:", schema)
 print("Volume:", volume)
-print("Source:", source_path)
-print("Target table:", full_table_name)
-print("Machine ID:", machine_id)
+
+print("Source file:", source_path)
+print("Run directory:", run_root)
+print("Bronze output:", bronze_path)
 
 
 # ============================================================
-# 5. VALIDATE SOURCE FILE
+# 6. VALIDATE SOURCE FILE
 # ============================================================
 
 input_file = Path(source_path)
@@ -103,21 +117,13 @@ if not input_file.is_file():
 
     raise FileNotFoundError(
         f"Source file not found: {source_path}\n"
-        "Upload the MetroPT3 CSV into the configured "
-        "Unity Catalog volume."
+        "Upload the source CSV into the configured "
+        "Unity Catalog Volume."
     )
 
 
 # ============================================================
-# 6. CALCULATE SOURCE FILE SHA256
-# ============================================================
-#
-# A stable file hash helps identify the exact input file.
-#
-# If the same file is submitted again, the same transaction
-# identifier is used, preventing duplicate Delta appends.
-#
-# If the contents change, a new hash is generated.
+# 7. CALCULATE SOURCE FILE SHA256
 # ============================================================
 
 sha256 = hashlib.sha256()
@@ -136,196 +142,225 @@ with open(source_path, "rb") as file:
 
 source_hash = sha256.hexdigest()
 
+
 print("Source SHA256:", source_hash)
 
-
-# ============================================================
-# 7. READ RAW CSV USING SPARK
 # ============================================================
 #
-# We use Spark instead of pandas because the original dataset
-# contains approximately 1.5 million records.
-#
-# Bronze preserves the source sensor columns without applying
-# Silver cleaning or Gold feature transformations.
+# ============================================================
+# 8. DETECT FILE FORMAT AND READ SOURCE DATA
 # ============================================================
 
-df = (
-    spark.read.format("csv")
-    .option("header", "true")
-    .option("inferSchema", "true")
-    .option("timestampFormat", "yyyy-MM-dd HH:mm:ss")
-    .option("mode", "PERMISSIVE")
-    .load(source_path)
-)
+with open(source_path, "rb") as file:
+    file_signature = file.read(16)
+
+if file_signature.startswith(b"PK\x03\x04"):
+    print("Detected Excel workbook.")
+
+    # pandas_df = pd.read_excel(source_path, engine="openpyxl")
+
+    # if pandas_df.empty:
+    #     raise ValueError("Excel source dataset contains zero records.")
+
+    # df = spark.createDataFrame(pandas_df)
+
+    # =------------------------
+    # NEW: Read Excel workbook
+    pandas_df = pd.read_excel(source_path, engine="openpyxl")
+
+    if pandas_df.empty:
+        raise ValueError("Excel source dataset contains zero records.")
+
+    # NEW: Remove automatically generated Excel index columns
+    unnamed_columns = [
+        column
+        for column in pandas_df.columns
+        if str(column).strip().lower().startswith("unnamed:")
+    ]
+
+    if unnamed_columns:
+        print(f"Removing unnecessary index columns: {unnamed_columns}")
+        pandas_df = pandas_df.drop(columns=unnamed_columns)
+
+    # NEW: Normalize column names for Delta compatibility
+    pandas_df.columns = [
+        str(column).strip().lower().replace(" ", "_") for column in pandas_df.columns
+    ]
+
+    print("Final input columns:", pandas_df.columns.tolist())
+
+    # Convert Pandas DataFrame to Spark DataFrame
+    df = spark.createDataFrame(pandas_df)
+
+
+else:
+    print("Detected CSV file.")
+
+    df = (
+        spark.read.format("csv")
+        .option("header", "true")
+        .option("inferSchema", "true")
+        .option("timestampFormat", "yyyy-MM-dd HH:mm:ss")
+        .option("mode", "PERMISSIVE")
+        .load(source_path)
+    )
+
+print("Input rows:", df.count())
+print("Input columns:", len(df.columns))
+df.printSchema()
+
+
+# # ============================================================
+# # 8. READ RAW CSV USING SPARK
+# # ============================================================
+
+# df = (
+#     spark.read.format("csv")
+#     .option("header", "true")
+#     .option("inferSchema", "true")
+#     .option("timestampFormat", "yyyy-MM-dd HH:mm:ss")
+#     .option("mode", "PERMISSIVE")
+#     .load(source_path)
+# )
 
 
 # ============================================================
-# 8. BASIC INPUT VALIDATION
+# 9. VALIDATE INPUT DATA
 # ============================================================
 
 if not df.columns:
-
-    raise ValueError("The source CSV contains no columns.")
-
+    raise ValueError("Source CSV contains no columns.")
 
 if len(df.columns) != len(set(df.columns)):
+    raise ValueError("Duplicate column names detected.")
 
-    raise ValueError("Duplicate column names detected in source CSV.")
+# Normalize column names
+df = df.toDF(*[c.strip().replace("\ufeff", "").lower() for c in df.columns])
 
+# Detect timestamp column
+timestamp_candidates = ["timestamp", "time", "datetime", "date"]
 
-if "timestamp" not in df.columns:
+timestamp_col = next((c for c in timestamp_candidates if c in df.columns), None)
 
-    raise ValueError("Required timestamp column is missing.")
+if timestamp_col is None:
+    raise ValueError(f"Timestamp column not found. Available columns: {df.columns}")
 
+# Standardize the column name
+if timestamp_col != "timestamp":
+    df = df.withColumnRenamed(timestamp_col, "timestamp")
 
 if "machine_id" in df.columns:
-
     raise ValueError(
         "Source already contains machine_id. "
         "Review the source schema before adding metadata."
     )
 
-
 row_count = df.count()
 
 if row_count == 0:
-
     raise ValueError("Source dataset contains zero records.")
-
 
 print("Input rows:", row_count)
 print("Input columns:", len(df.columns))
-
-print("\nOriginal source schema:")
 
 df.printSchema()
 
 
 # ============================================================
-# 9. ADD BRONZE METADATA
+# 10. ADD BRONZE METADATA
 # ============================================================
-#
-# Original columns are preserved.
-#
-# Additional metadata:
-#   machine_id
-#   _source_file
-#   _source_file_sha256
-#   _ingested_at
-#   _run_id
-# ============================================================
-
-run_id = str(uuid.uuid4())
 
 bronze_df = (
     df.withColumn("machine_id", F.lit(machine_id))
     .withColumn("_source_file", F.lit(source_file))
     .withColumn("_source_file_sha256", F.lit(source_hash))
     .withColumn("_ingested_at", F.current_timestamp())
-    .withColumn("_run_id", F.lit(run_id))
+    .withColumn("_run_id", F.lit(pipeline_run_id))
 )
 
 
 # ============================================================
-# 10. WRITE TO BRONZE DELTA TABLE
-# ============================================================
-#
-# append:
-#   Preserves previous ingestion history.
-#
-# txnAppId + txnVersion:
-#   Prevent duplicate writes when the same file is retried.
-#
-# A new source file hash produces a new transaction ID.
+# 11. WRITE RUN-SPECIFIC BRONZE DELTA DATA
 # ============================================================
 
-transaction_app_id = f"vehicle-fault-bronze-{machine_id}-{source_hash}"
+print("\n========== SAVING BRONZE DATA ==========")
 
-print("\nWriting Bronze Delta table...")
-print("Transaction App ID:", transaction_app_id)
+print("Pipeline Run ID:", pipeline_run_id)
+print("Output path:", bronze_path)
 
+# This overwrite is restricted to this run's Bronze path.
+# It cannot overwrite another run's Bronze data.
+#
+# Re-running the same run is idempotent: it replaces only
+# that run's Bronze output instead of appending duplicates.
 
 (
     bronze_df.write.format("delta")
-    .mode("append")
-    .option("txnAppId", transaction_app_id)
-    .option("txnVersion", 1)
-    .saveAsTable(full_table_name)
+    .mode("overwrite")
+    .option("overwriteSchema", "true")
+    .save(bronze_path)
 )
 
 
 # ============================================================
-# 11. VERIFY DELTA TABLE
+# 12. VERIFY BRONZE OUTPUT
 # ============================================================
 
-print("\nBronze ingestion completed.")
+print("\n========== VERIFYING BRONZE OUTPUT ==========")
 
-print("Table:", full_table_name)
+saved_df = spark.read.format("delta").load(bronze_path)
+
+saved_count = saved_df.count()
+
+if saved_count != row_count:
+    raise ValueError(
+        f"Bronze verification failed. "
+        f"Expected {row_count} rows, found {saved_count}."
+    )
+
+saved_run_ids = {
+    row["_run_id"] for row in saved_df.select("_run_id").distinct().collect()
+}
+
+if saved_run_ids != {pipeline_run_id}:
+    raise ValueError("Bronze output contains an unexpected pipeline run ID.")
+
 print("Source rows:", row_count)
-print("Run ID:", run_id)
+print("Saved rows:", saved_count)
+print("Run ID:", pipeline_run_id)
 
-
-# Verify table provider and location
-
-spark.sql(f"DESCRIBE DETAIL {full_table_name}").show(truncate=False)
-
-
-# Inspect Delta table history
-
-print("\nDelta table history:")
-
-spark.sql(f"DESCRIBE HISTORY {full_table_name}").show(5, truncate=False)
+saved_df.printSchema()
 
 
 # ============================================================
-# 12. VERIFY SAMPLE RECORDS
+# 13. SAMPLE RECORDS
 # ============================================================
-
-print("\nBronze table sample:")
 
 display(
-    spark.table(full_table_name)
-    .select(
+    saved_df.select(
         "machine_id",
         "timestamp",
         "_source_file",
         "_source_file_sha256",
         "_ingested_at",
         "_run_id",
-    )
-    .limit(10)
+    ).limit(10)
 )
 
 
 # ============================================================
-# 13. FINAL SUMMARY
+# 14. FINAL SUMMARY
 # ============================================================
 
 print("=" * 70)
 print("BRONZE INGESTION SUCCESSFUL")
 print("=" * 70)
 
+print("Pipeline Run ID:", pipeline_run_id)
 print("Source file:", source_file)
-print("Source hash:", source_hash)
+print("Source SHA256:", source_hash)
 print("Input rows:", row_count)
-print("Target table:", full_table_name)
-print("Run ID:", run_id)
+print("Saved rows:", saved_count)
+print("Bronze Delta path:", bronze_path)
 
 print("\nNext stage: 02_silver_quality.py")
-
-
-# testcode:----------------------
-# # Verify the uploaded MetroPT3 dataset
-
-# source_path = "/Volumes/vehicle_fault_catalog/vehicle_fault_prediction/vehicle_fault_data/MetroPT3(AirCompressor).csv"
-
-# import os
-
-# print("File exists:", os.path.isfile(source_path))
-# print("File size (bytes):", os.path.getsize(source_path))
-
-# # Read first 5 lines
-# with open(source_path, "r", encoding="utf-8-sig") as f:
-#     for i in range(5):
-#         print(f.readline().rstrip())

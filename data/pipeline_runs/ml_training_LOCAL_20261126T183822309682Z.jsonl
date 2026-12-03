@@ -1,0 +1,45 @@
+{"timestamp": "2026-11-26T18:43:27.458130+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [11]}
+{"timestamp": "2026-11-26T18:43:27.475328+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:43:27.479886+00:00", "level": "INFO", "message": "Starting ML stage 11: Baseline Logistic Regression", "stage": 11, "script": "src/models/baseline_11.py"}
+{"timestamp": "2026-11-26T18:43:32.340869+00:00", "level": "INFO", "message": "Completed ML stage 11: Baseline Logistic Regression", "stage": 11}
+{"timestamp": "2026-11-26T18:43:32.346459+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [11]}
+{"timestamp": "2026-11-26T18:43:33.751447+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [12]}
+{"timestamp": "2026-11-26T18:43:33.775804+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:43:33.783764+00:00", "level": "INFO", "message": "Starting ML stage 12: Random Forest", "stage": 12, "script": "src/models/random_forest_12.py"}
+{"timestamp": "2026-11-26T18:43:37.550819+00:00", "level": "INFO", "message": "Completed ML stage 12: Random Forest", "stage": 12}
+{"timestamp": "2026-11-26T18:43:37.555390+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [12]}
+{"timestamp": "2026-11-26T18:43:39.006256+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [13]}
+{"timestamp": "2026-11-26T18:43:39.060689+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:43:39.077023+00:00", "level": "INFO", "message": "Starting ML stage 13: Deep Learning", "stage": 13, "script": "src/models/deep_learning_13.py"}
+{"timestamp": "2026-11-26T18:43:47.139897+00:00", "level": "INFO", "message": "Completed ML stage 13: Deep Learning", "stage": 13}
+{"timestamp": "2026-11-26T18:43:47.144905+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [13]}
+{"timestamp": "2026-11-26T18:43:48.407107+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [14]}
+{"timestamp": "2026-11-26T18:43:48.479552+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:43:48.491529+00:00", "level": "INFO", "message": "Starting ML stage 14: Model Evaluation", "stage": 14, "script": "src/evaluation/evaluate_14.py"}
+{"timestamp": "2026-11-26T18:43:54.107451+00:00", "level": "INFO", "message": "Completed ML stage 14: Model Evaluation", "stage": 14}
+{"timestamp": "2026-11-26T18:43:54.111339+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [14]}
+{"timestamp": "2026-11-26T18:43:55.143861+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [15]}
+{"timestamp": "2026-11-26T18:43:55.187520+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:43:55.194313+00:00", "level": "INFO", "message": "Starting ML stage 15: Hyperparameter Tuning", "stage": 15, "script": "src/models/tuning_15.py"}
+{"timestamp": "2026-11-26T18:44:00.928425+00:00", "level": "INFO", "message": "Completed ML stage 15: Hyperparameter Tuning", "stage": 15}
+{"timestamp": "2026-11-26T18:44:00.933817+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [15]}
+{"timestamp": "2026-11-26T18:44:02.333976+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [16]}
+{"timestamp": "2026-11-26T18:44:02.346906+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:44:02.358599+00:00", "level": "INFO", "message": "Starting ML stage 16: MLflow Tracking", "stage": 16, "script": "src/experiments/mlflow_tracking_16.py"}
+{"timestamp": "2026-11-26T18:44:25.225602+00:00", "level": "INFO", "message": "Completed ML stage 16: MLflow Tracking", "stage": 16}
+{"timestamp": "2026-11-26T18:44:25.229553+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [16]}
+{"timestamp": "2026-11-26T18:59:18.584037+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [16]}
+{"timestamp": "2026-11-26T18:59:18.595290+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:59:18.613007+00:00", "level": "INFO", "message": "Starting ML stage 16: MLflow Tracking", "stage": 16, "script": "src/experiments/mlflow_tracking_16.py"}
+{"timestamp": "2026-11-26T18:59:40.789124+00:00", "level": "INFO", "message": "Completed ML stage 16: MLflow Tracking", "stage": 16}
+{"timestamp": "2026-11-26T18:59:40.793911+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [16]}
+{"timestamp": "2026-11-26T18:59:42.069415+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [17]}
+{"timestamp": "2026-11-26T18:59:42.077539+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:59:42.085836+00:00", "level": "INFO", "message": "Starting ML stage 17: ONNX Export", "stage": 17, "script": "src/export/export_onnx_17.py"}
+{"timestamp": "2026-11-26T18:59:46.607462+00:00", "level": "INFO", "message": "Completed ML stage 17: ONNX Export", "stage": 17}
+{"timestamp": "2026-11-26T18:59:46.611110+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [17]}
+{"timestamp": "2026-11-26T18:59:47.668885+00:00", "level": "INFO", "message": "ML training execution started.", "selected_stages": [18]}
+{"timestamp": "2026-11-26T18:59:47.684250+00:00", "level": "INFO", "message": "Required ML datasets validated."}
+{"timestamp": "2026-11-26T18:59:47.691322+00:00", "level": "INFO", "message": "Starting ML stage 18: ONNX Benchmarking", "stage": 18, "script": "src/benchmarking/benchmark_onnx_18.py"}
+{"timestamp": "2026-11-26T18:59:50.873755+00:00", "level": "INFO", "message": "Completed ML stage 18: ONNX Benchmarking", "stage": 18}
+{"timestamp": "2026-11-26T18:59:50.877570+00:00", "level": "INFO", "message": "All requested ML stages completed successfully.", "completed_stages": [18]}

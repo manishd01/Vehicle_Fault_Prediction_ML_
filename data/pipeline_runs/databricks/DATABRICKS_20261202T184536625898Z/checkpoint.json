@@ -1,0 +1,14 @@
+{
+    "run_id": "DATABRICKS_20261202T184536625898Z",
+    "mode": "databricks",
+    "status": "FAILED",
+    "created_at": "2026-12-02T18:45:36.628959+00:00",
+    "updated_at": "2026-12-02T18:51:53.025941+00:00",
+    "input_path": null,
+    "input_fingerprint": "a85062cae98e44d881bdd757647389828f0b3aa9ba3282eeb0ac0da845893b11",
+    "input_container_path": null,
+    "stages": {},
+    "databricks_run_id": 455060668263932,
+    "error": "Databricks job ended unexpectedly: {'life_cycle_state': 'INTERNAL_ERROR', 'result_state': 'FAILED', 'state_message': 'Task ml_baseline_11 failed with message: Workload failed, see run output for details. This caused all downstream tasks to get skipped.', 'user_cancelled_or_timedout': False}",
+    "failed_at": "2026-12-02T18:51:53.025855+00:00"
+}
