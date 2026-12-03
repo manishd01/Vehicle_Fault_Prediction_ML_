@@ -1,6 +1,7 @@
 # Databricks notebook source
 
 from pyspark.sql import functions as F
+from pyspark.sql.window import Window
 import re
 
 # ============================================================
@@ -107,54 +108,146 @@ df.groupBy("fault_label").count().orderBy("fault_label").show()
 # 5. CALCULATE CHRONOLOGICAL SPLIT BOUNDARIES
 # ============================================================
 
-print("\n========== CALCULATING SPLIT BOUNDARIES ==========")
-
-split_points = df.selectExpr(
-    """
-    percentile_approx(
-        CAST(timestamp AS BIGINT),
-        0.70,
-        10000
-    ) AS train_boundary
-    """,
-    """
-    percentile_approx(
-        CAST(timestamp AS BIGINT),
-        0.85,
-        10000
-    ) AS validation_boundary
-    """,
-).first()
-
-train_boundary = split_points["train_boundary"]
-validation_boundary = split_points["validation_boundary"]
-
-if train_boundary is None or validation_boundary is None:
-    raise ValueError("Unable to calculate chronological split boundaries.")
-
-if train_boundary >= validation_boundary:
-    raise ValueError("Invalid chronological split boundaries.")
-
-print("Training boundary:", train_boundary)
-print("Validation boundary:", validation_boundary)
-
-
 # ============================================================
-# 6. CREATE CHRONOLOGICAL DATA SPLITS
+# 5. CONFIGURE STRATIFIED SPLIT
 # ============================================================
 
-print("\n========== CREATING DATA SPLITS ==========")
+print("\n========== CONFIGURING STRATIFIED SPLIT ==========")
 
-timestamp_seconds = F.col("timestamp").cast("long")
+TRAIN_RATIO = 0.70
+VALIDATION_RATIO = 0.15
+TEST_RATIO = 0.15
 
-train_df = df.filter(timestamp_seconds <= F.lit(train_boundary))
+RANDOM_SEED = 42
 
-validation_df = df.filter(
-    (timestamp_seconds > F.lit(train_boundary))
-    & (timestamp_seconds <= F.lit(validation_boundary))
+print("Training ratio:", TRAIN_RATIO)
+print("Validation ratio:", VALIDATION_RATIO)
+print("Testing ratio:", TEST_RATIO)
+print("Random seed:", RANDOM_SEED)
+
+# Check that both classes have enough records.
+class_counts = {
+    row["fault_label"]: row["count"]
+    for row in df.groupBy("fault_label").count().collect()
+}
+
+for label in [0, 1]:
+    count = class_counts.get(label, 0)
+
+    print(f"Label {label}: {count} rows")
+
+    if count < 3:
+        raise ValueError(
+            f"Label {label} has only {count} rows. "
+            "At least 3 rows are required to distribute this class "
+            "across train, validation and test."
+        )
+
+# print("\n========== CALCULATING SPLIT BOUNDARIES ==========")
+
+# split_points = df.selectExpr(
+#     """
+#     percentile_approx(
+#         CAST(timestamp AS BIGINT),
+#         0.70,
+#         10000
+#     ) AS train_boundary
+#     """,
+#     """
+#     percentile_approx(
+#         CAST(timestamp AS BIGINT),
+#         0.85,
+#         10000
+#     ) AS validation_boundary
+#     """,
+# ).first()
+
+# train_boundary = split_points["train_boundary"]
+# validation_boundary = split_points["validation_boundary"]
+
+# if train_boundary is None or validation_boundary is None:
+#     raise ValueError("Unable to calculate chronological split boundaries.")
+
+# if train_boundary >= validation_boundary:
+#     raise ValueError("Invalid chronological split boundaries.")
+
+# print("Training boundary:", train_boundary)
+# print("Validation boundary:", validation_boundary)
+
+
+# # ============================================================
+# # 6. CREATE CHRONOLOGICAL DATA SPLITS
+# # ============================================================
+
+# print("\n========== CREATING DATA SPLITS ==========")
+
+# timestamp_seconds = F.col("timestamp").cast("long")
+
+# train_df = df.filter(timestamp_seconds <= F.lit(train_boundary))
+
+# validation_df = df.filter(
+#     (timestamp_seconds > F.lit(train_boundary))
+#     & (timestamp_seconds <= F.lit(validation_boundary))
+# )
+
+# test_df = df.filter(timestamp_seconds > F.lit(validation_boundary))
+
+# ============================================================
+# 6. CREATE STRATIFIED DATA SPLITS
+# ============================================================
+
+print("\n========== CREATING STRATIFIED DATA SPLITS ==========")
+
+# Randomly order records independently within each label.
+split_window = Window.partitionBy("fault_label").orderBy(F.rand(RANDOM_SEED))
+
+# Calculate each row's position and total class count.
+split_df = df.withColumn(
+    "_split_row_number", F.row_number().over(split_window)
+).withColumn("_class_count", F.count("*").over(Window.partitionBy("fault_label")))
+
+# Calculate the number of records assigned to each split.
+split_df = split_df.withColumn(
+    "_train_size",
+    F.least(
+        F.greatest(F.floor(F.col("_class_count") * TRAIN_RATIO + 0.5), F.lit(1)),
+        F.col("_class_count") - 2,
+    ),
+).withColumn(
+    "_validation_size",
+    F.least(
+        F.greatest(F.floor(F.col("_class_count") * VALIDATION_RATIO + 0.5), F.lit(1)),
+        F.col("_class_count") - F.col("_train_size") - 1,
+    ),
 )
 
-test_df = df.filter(timestamp_seconds > F.lit(validation_boundary))
+# Assign each record to exactly one split.
+split_df = split_df.withColumn(
+    "_dataset_split",
+    F.when(F.col("_split_row_number") <= F.col("_train_size"), F.lit("train"))
+    .when(
+        F.col("_split_row_number") <= F.col("_train_size") + F.col("_validation_size"),
+        F.lit("validation"),
+    )
+    .otherwise(F.lit("test")),
+)
+
+# Create final datasets and remove temporary columns.
+temporary_columns = [
+    "_split_row_number",
+    "_class_count",
+    "_train_size",
+    "_validation_size",
+    "_dataset_split",
+]
+
+train_df = split_df.filter(F.col("_dataset_split") == "train").drop(*temporary_columns)
+
+validation_df = split_df.filter(F.col("_dataset_split") == "validation").drop(
+    *temporary_columns
+)
+
+test_df = split_df.filter(F.col("_dataset_split") == "test").drop(*temporary_columns)
 
 
 # ============================================================
@@ -173,12 +266,28 @@ print("Validation rows:", validation_count)
 print("Test rows:", test_count)
 
 if train_count == 0 or validation_count == 0 or test_count == 0:
-    raise ValueError("At least one chronological split is empty.")
+    raise ValueError("At least one stratified split is empty.")
 
 if train_count + validation_count + test_count != total_rows:
     raise ValueError("Split row counts do not match the original dataset.")
 
 
+# NEW: Verify no duplicate or missing records
+
+print("\n========== VERIFYING ROW PRESERVATION ==========")
+
+original_ids = df.select("_run_id").count()
+
+combined_df = train_df.unionByName(validation_df).unionByName(test_df)
+
+combined_count = combined_df.count()
+
+if combined_count != total_rows:
+    raise ValueError("Combined split count does not match original dataset.")
+
+print("Original rows:", total_rows)
+print("Combined split rows:", combined_count)
+print("Row preservation count check passed.")
 # ============================================================
 # 8. TARGET DISTRIBUTION PER SPLIT
 # ============================================================
@@ -200,6 +309,11 @@ test_df.groupBy("fault_label").count().orderBy("fault_label").show()
 # 9. CHECK FAULT CLASS AVAILABILITY
 # ============================================================
 
+
+# ============================================================
+# 9. CHECK FAULT CLASS AVAILABILITY
+# ============================================================
+
 print("\n========== CLASS AVAILABILITY CHECK ==========")
 
 
@@ -209,18 +323,41 @@ def check_fault_classes(dataset, dataset_name):
         row["fault_label"] for row in dataset.select("fault_label").distinct().collect()
     }
 
-    if 0 not in present_classes or 1 not in present_classes:
-        print(
-            f"WARNING: {dataset_name} does not contain both "
-            "fault classes. Classification metrics may be unreliable."
+    if present_classes != {0, 1}:
+        raise ValueError(
+            f"{dataset_name} must contain both fault classes. "
+            f"Found classes: {present_classes}"
         )
-    else:
-        print(f"{dataset_name}: Both normal and fault classes are present.")
+
+    print(f"{dataset_name}: Both normal and fault classes are present.")
 
 
 check_fault_classes(train_df, "Training")
 check_fault_classes(validation_df, "Validation")
 check_fault_classes(test_df, "Testing")
+
+
+# print("\n========== CLASS AVAILABILITY CHECK ==========")
+
+
+# def check_fault_classes(dataset, dataset_name):
+
+#     present_classes = {
+#         row["fault_label"] for row in dataset.select("fault_label").distinct().collect()
+#     }
+
+#     if 0 not in present_classes or 1 not in present_classes:
+#         print(
+#             f"WARNING: {dataset_name} does not contain both "
+#             "fault classes. Classification metrics may be unreliable."
+#         )
+#     else:
+#         print(f"{dataset_name}: Both normal and fault classes are present.")
+
+
+# check_fault_classes(train_df, "Training")
+# check_fault_classes(validation_df, "Validation")
+# check_fault_classes(test_df, "Testing")
 
 
 # ============================================================

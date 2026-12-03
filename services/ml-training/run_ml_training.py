@@ -804,5 +804,26 @@ def main() -> int:
         return 1
 
 
+# if __name__ == "__main__":
+#     raise SystemExit(main())
+
+
+# ============================================================
+# SCRIPT ENTRY POINT
+# ============================================================
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+
+    exit_code = main()
+
+    # Successful execution: return normally.
+    if exit_code == 0:
+        print(
+            "\nML TRAINING SCRIPT FINISHED SUCCESSFULLY.",
+            flush=True,
+        )
+
+    # Failed execution: raise a real exception so that
+    # Databricks and other orchestrators detect the failure.
+    else:
+        raise RuntimeError(f"ML training pipeline failed with exit code: {exit_code}")
